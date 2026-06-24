@@ -140,12 +140,14 @@ export function GroceryScreen() {
                   .map((i) => (
                     <li key={i.id}>
                       <Card className={cn("flex items-center gap-4 p-4", i.checked && "opacity-60")}>
-                        <Checkbox
-                          checked={i.checked}
-                          onCheckedChange={() => check.mutate(i)}
-                          aria-label={i.checked ? `Uncheck ${i.name}` : `Check ${i.name}`}
-                        />
-                        <span className={cn("flex-1 text-big", i.checked && "line-through")}>{i.name}</span>
+                        <label className="flex flex-1 cursor-pointer items-center gap-4">
+                          <Checkbox
+                            checked={i.checked}
+                            onCheckedChange={() => check.mutate(i)}
+                            aria-label={i.checked ? `Uncheck ${i.name}` : `Check ${i.name}`}
+                          />
+                          <span className={cn("text-big", i.checked && "line-through")}>{i.name}</span>
+                        </label>
                         <div className="flex items-center gap-2">
                           <Button
                             variant="outline"

@@ -17,12 +17,15 @@ function Row({ t, onToggle, onDelete }: { t: Todo; onToggle: (t: Todo) => void; 
   return (
     <li>
       <Card className="flex items-center gap-4 p-4">
-        <Checkbox
-          checked={t.done}
-          onCheckedChange={() => onToggle(t)}
-          aria-label={t.done ? `Mark "${t.text}" not done` : `Mark "${t.text}" done`}
-        />
-        <span className={cn("flex-1 text-big", t.done && "text-muted-foreground line-through")}>{t.text}</span>
+        {/* Whole row toggles — a generous tap target, not just the checkbox. */}
+        <label className="flex flex-1 cursor-pointer items-center gap-4">
+          <Checkbox
+            checked={t.done}
+            onCheckedChange={() => onToggle(t)}
+            aria-label={t.done ? `Mark "${t.text}" not done` : `Mark "${t.text}" done`}
+          />
+          <span className={cn("text-big", t.done && "text-muted-foreground line-through")}>{t.text}</span>
+        </label>
         <Button variant="ghost" size="icon" onClick={() => onDelete(t)} aria-label={`Remove "${t.text}"`}>
           <Trash2 />
         </Button>
