@@ -1,11 +1,15 @@
 import { motion } from "framer-motion";
-import { CalendarClock, Car, ListTodo, Cake, MapPin } from "lucide-react";
-import { useToday, usePeopleMap } from "@/api/hooks";
-import type { Occurrence } from "../api/types";
+import { CalendarClock, Car, ListTodo, Cake, MapPin, Receipt, Pill, NotebookPen } from "lucide-react";
+import { useToday, usePeopleMap, useApiMutation, keys } from "@/api/hooks";
+import { api } from "../api/client";
+import type { Occurrence, BillDue, PickupDue } from "../api/types";
 import type { Person } from "../lib/people";
-import { formatTime } from "../lib/format";
+import { formatTime, formatCountdown } from "../lib/format";
+import { useNow } from "@/lib/useNow";
+import { useAuth } from "../lib/auth";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PersonBadge } from "../components/PersonBadge";
 import { StatCard } from "@/components/StatCard";
@@ -17,13 +21,18 @@ function greetingFor(hour: number): string {
   return "Good evening";
 }
 
-export function Today({ onOpenNotes: _onOpenNotes }: { onOpenNotes?: () => void } = {}) {
+export function Today({ onOpenNotes }: { onOpenNotes?: () => void } = {}) {
   const { data, isLoading } = useToday();
   const { map } = usePeopleMap();
+  const now = useNow();
+  const { user } = useAuth();
+  const pickup = useApiMutation(
+    (pid: number) => api.post(`/api/people/${pid}/med-pickup/done`),
+    { success: "Marked picked up", invalidate: [keys.today] },
+  );
 
   if (isLoading || !data) return <TodaySkeleton />;
 
-  const now = new Date();
   const dateLine = now.toLocaleDateString(undefined, {
     weekday: "long",
     month: "long",
@@ -39,7 +48,7 @@ export function Today({ onOpenNotes: _onOpenNotes }: { onOpenNotes?: () => void 
         <h2 className="font-display text-huge font-bold leading-tight">{dateLine}</h2>
       </header>
 
-      <NextUp appt={next} person={next?.person_id != null ? map.get(next.person_id) : undefined} />
+      <NextUp appt={next} person={next?.person_id != null ? map.get(next.person_id) : undefined} now={now} />
 
       <motion.div
         variants={staggerContainer}
@@ -56,6 +65,75 @@ export function Today({ onOpenNotes: _onOpenNotes }: { onOpenNotes?: () => void 
           label={nextBirthday ? `days to ${nextBirthday.name}'s birthday` : "No upcoming birthdays"}
         />
       </motion.div>
+
+      {data.bills_due.length > 0 && (
+        <motion.section variants={staggerContainer} initial="hidden" animate="show" className="flex flex-col gap-3">
+          <h3 className="font-display text-big font-bold">Bills due soon</h3>
+          {data.bills_due.map((bill: BillDue) => (
+            <motion.div key={bill.id} variants={fadeUpItem}>
+              <Card className="flex items-center gap-4 p-4">
+                <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-highlight/15 text-highlight">
+                  <Receipt className="h-6 w-6" />
+                </span>
+                <p className="text-big">
+                  <span className="font-semibold">{bill.name}</span>
+                  {" · "}
+                  {bill.day_label}
+                  {bill.holder ? ` (${bill.holder})` : ""}
+                </p>
+              </Card>
+            </motion.div>
+          ))}
+        </motion.section>
+      )}
+
+      {data.med_pickups_due.length > 0 && (
+        <motion.section variants={staggerContainer} initial="hidden" animate="show" className="flex flex-col gap-3">
+          <h3 className="font-display text-big font-bold">Medication pickups</h3>
+          {data.med_pickups_due.map((p: PickupDue) => (
+            <motion.div key={p.person_id} variants={fadeUpItem}>
+              <Card className="flex items-center justify-between gap-4 p-4">
+                <div className="flex items-center gap-4">
+                  <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-highlight/15 text-highlight">
+                    <Pill className="h-6 w-6" />
+                  </span>
+                  <p className="text-big">
+                    <span className="font-semibold">Pick up {p.person_name}'s meds</span>
+                    {" · "}
+                    {p.next_pickup}
+                  </p>
+                </div>
+                {user?.role === "admin" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => pickup.mutate(p.person_id)}
+                    disabled={pickup.isPending}
+                  >
+                    Picked up
+                  </Button>
+                )}
+              </Card>
+            </motion.div>
+          ))}
+        </motion.section>
+      )}
+
+      {(data.new_notes_count ?? 0) > 0 && (
+        <motion.div variants={fadeUpItem} initial="hidden" animate="show">
+          <Card className="flex items-center gap-4 p-4">
+            <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-highlight/15 text-highlight">
+              <NotebookPen className="h-6 w-6" />
+            </span>
+            <button
+              className="text-big font-semibold text-left flex-1"
+              onClick={onOpenNotes}
+            >
+              {data.new_notes_count} new note{data.new_notes_count === 1 ? "" : "s"}
+            </button>
+          </Card>
+        </motion.div>
+      )}
 
       {data.upcoming_birthdays.length > 0 && (
         <motion.section variants={staggerContainer} initial="hidden" animate="show" className="flex flex-col gap-3">
@@ -80,7 +158,10 @@ export function Today({ onOpenNotes: _onOpenNotes }: { onOpenNotes?: () => void 
   );
 }
 
-function NextUp({ appt, person }: { appt?: Occurrence; person?: Person }) {
+function NextUp({ appt, person, now }: { appt?: Occurrence; person?: Person; now: Date }) {
+  const countdown = appt ? formatCountdown(appt.start, now) : null;
+  const isClose = appt ? (new Date(appt.start).getTime() - now.getTime()) <= 60 * 60000 : false;
+
   return (
     <Card className="overflow-hidden p-0">
       <div className="flex items-center justify-between gap-3 bg-gradient-to-br from-primary to-primary/70 px-6 py-3 text-primary-foreground">
@@ -98,6 +179,12 @@ function NextUp({ appt, person }: { appt?: Occurrence; person?: Person }) {
               {formatTime(appt.start)}
             </div>
             <div className="text-big font-semibold">{appt.title}</div>
+            {countdown && (
+              <div className={`flex items-center gap-2 text-base ${isClose ? "text-highlight" : "text-muted-foreground"}`}>
+                <CalendarClock className="h-5 w-5 shrink-0" />
+                {countdown}
+              </div>
+            )}
             {appt.location && (
               <div className="flex items-center gap-2 text-base text-muted-foreground">
                 <MapPin className="h-5 w-5 shrink-0" />

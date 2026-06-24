@@ -20,3 +20,11 @@ export function formatRelative(iso: string, now: Date = new Date()): string {
   const day = Math.round(hr / 24);
   return `${day} day${day === 1 ? "" : "s"} ago`;
 }
+export function formatCountdown(iso: string, now: Date = new Date()): string {
+  const min = Math.round((new Date(iso).getTime() - now.getTime()) / 60000);
+  if (min < 0) return `${Math.abs(min)} min ago`;
+  if (min === 0) return "starting now";
+  if (min < 60) return `in ${min} min`;
+  const hr = Math.floor(min / 60), rem = min % 60;
+  return rem ? `in ${hr} hr ${rem} min` : `in ${hr} hr`;
+}
