@@ -49,13 +49,13 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "today", label: "Today", icon: Home },
   { id: "schedule", label: "Schedule", icon: CalendarDays },
   { id: "todo", label: "To-do", icon: ListChecks },
-  { id: "grocery", label: "Grocery", icon: ShoppingCart },
-  { id: "birthdays", label: "Birthdays", icon: Cake },
   { id: "meds", label: "Medications", icon: Pill },
   { id: "bp", label: "Blood Pressure", icon: HeartPulse },
-  { id: "contacts", label: "Contacts", icon: Phone },
-  { id: "notes", label: "Notes", icon: NotebookPen },
   { id: "bills", label: "Bills", icon: Receipt },
+  { id: "grocery", label: "Grocery", icon: ShoppingCart },
+  { id: "birthdays", label: "Birthdays", icon: Cake },
+  { id: "notes", label: "Notes", icon: NotebookPen },
+  { id: "contacts", label: "Contacts", icon: Phone },
   { id: "accounts", label: "Accounts", icon: Users },
 ];
 

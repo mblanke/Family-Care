@@ -1,11 +1,11 @@
-// MonthView.tsx — admin month overview of all appointments in a calendar grid
+// MonthView.tsx — admin month overview of all appointments + birthdays in a calendar grid
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Cake } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
-import { usePeopleMap } from "@/api/hooks";
-import type { Occurrence } from "../api/types";
+import { keys, usePeopleMap } from "@/api/hooks";
+import type { Occurrence, Birthday } from "../api/types";
 import type { Person } from "../lib/people";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,11 +31,13 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function DayCell({
   dayNum,
   appts,
+  bdays,
   isToday,
   peopleMap,
 }: {
   dayNum: number;
   appts: Occurrence[];
+  bdays: Birthday[];
   isToday: boolean;
   peopleMap: Map<number, Person>;
 }) {
@@ -73,6 +75,16 @@ function DayCell({
             </div>
           );
         })}
+        {bdays.map((b) => (
+          <div
+            key={`bday-${b.id}`}
+            className="flex items-center gap-1 truncate rounded-xl border-2 border-highlight/40 bg-highlight/15 px-2 py-1 text-base font-semibold text-highlight"
+            title={`${b.name}'s birthday`}
+          >
+            <Cake className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="truncate">{b.name}</span>
+          </div>
+        ))}
       </div>
     </Card>
   );
@@ -90,6 +102,11 @@ export function MonthView() {
   const { data: appts = [], isLoading } = useQuery({
     queryKey: ["appointments", start, end],
     queryFn: () => api.get<Occurrence[]>(`/api/appointments?start=${start}&end=${end}`),
+  });
+  // Birthdays recur every year, so we match on month/day regardless of year.
+  const { data: bdays = [] } = useQuery({
+    queryKey: keys.birthdays,
+    queryFn: () => api.get<Birthday[]>("/api/birthdays"),
   });
 
   function prev(): void {
@@ -114,11 +131,21 @@ export function MonthView() {
   ).padStart(2, "0")}`;
 
   // Build grid cells: leading blanks + numbered days
-  const cells: Array<{ dayNum: number | null; iso: string | null; appts: Occurrence[] }> = [];
-  for (let i = 0; i < firstDay; i++) cells.push({ dayNum: null, iso: null, appts: [] });
+  const cells: Array<{
+    dayNum: number | null;
+    iso: string | null;
+    appts: Occurrence[];
+    bdays: Birthday[];
+  }> = [];
+  for (let i = 0; i < firstDay; i++) cells.push({ dayNum: null, iso: null, appts: [], bdays: [] });
   for (let d = 1; d <= daysInMonth; d++) {
     const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    cells.push({ dayNum: d, iso, appts: appts.filter((a) => isoDate(a.start) === iso) });
+    cells.push({
+      dayNum: d,
+      iso,
+      appts: appts.filter((a) => isoDate(a.start) === iso),
+      bdays: bdays.filter((b) => b.month === month + 1 && b.day === d),
+    });
   }
 
   return (
@@ -161,6 +188,7 @@ export function MonthView() {
                 <DayCell
                   dayNum={c.dayNum}
                   appts={c.appts}
+                  bdays={c.bdays}
                   isToday={c.iso === todayIso}
                   peopleMap={peopleMap}
                 />
