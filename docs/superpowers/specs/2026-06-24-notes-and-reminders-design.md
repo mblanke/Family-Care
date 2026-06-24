@@ -17,6 +17,7 @@ Add two capabilities to the Family-Hub app without disturbing the clinical bound
 - No medication "taken" tracking / adherence log (explicitly deferred). The med banner is informational only.
 - No global polish sweep — polish is limited to surfaces these features touch (Today, nav, the new Notes screen). A broader sweep is a separate future spec.
 - No threaded replies / read-state on notes.
+- No demo-mode stubs for the new endpoints (out of scope by choice) — the shareable preview will not exercise Notes/reminders this round.
 
 ## Constraints honored
 
@@ -52,7 +53,7 @@ Keeping `person_id` (subject) and `author_user_id` (author) distinct is what let
 ### Service — `backend/app/services/notes.py`
 
 - `list_for_person(db, person_id) -> list[Note]` — newest-first.
-- `create(db, person_id, author, body) -> Note`.
+- `create(db, person_id, author, body) -> Note` — **validates input**: trims `body`, rejects empty/whitespace-only (→ 422 at the router), caps length at 2000 chars. Guard lives in the service so both REST and MCP enforce it.
 - `delete(db, note_id, requester) -> result` — succeeds if requester is the author or an admin; signals not-found vs forbidden so the router can map status codes.
 
 ### Router — `backend/app/routers/notes.py`
@@ -77,6 +78,14 @@ New `notes` table, chained onto current head `636c8194274e`.
   - admin nav (`AdminLayout.tsx`)
   - Verify the 7-tab parent bar still meets the 60px touch-target rule at the `text-large` scale.
 
+### MCP tools
+
+Since the MCP server reuses the service layer, expose two thin tools in `mcpserver/` over `services/notes.py` (no logic duplication):
+- `list_notes(person)` — newest-first notes for a person.
+- `add_note(person, body)` — posts a note. Same validation as REST (empty/length) via the shared service. **Author attribution:** MCP authenticates via a static token, not a user session, and `author_user_id` is not-null — so MCP-authored notes are attributed to a configured account (reuse the existing admin/owner user id the MCP server already operates as; the plan confirms which). No schema change to make the column nullable.
+
+This lets a note be dropped remotely from an assistant. Tests added to `mcpserver/tests/` (run from repo root per the project convention).
+
 ---
 
 ## Feature 2 — Today reminders
@@ -85,7 +94,7 @@ New `notes` table, chained onto current head `636c8194274e`.
 
 The existing "Next up" card gains a relative line derived from `appt.start`:
 - "in 35 min" / "starting now" / "20 min ago".
-- Subtle urgency treatment (amber `--highlight`) within 60 minutes.
+- Subtle urgency treatment (amber `--highlight`) within 60 minutes — **always paired with the countdown text/icon, never color alone** (project a11y rule).
 - A `useNow()` hook ticks once a minute and on tab re-focus, so the countdown stays live without per-render thrash.
 
 No backend change — the browser already has `start`.
@@ -100,6 +109,8 @@ Extend `services/today.py`:
 Schema (`schemas/today.py`): `TodayData` gains `current_med_slot: str`, `due_meds: list[DueMed]`, and `new_notes_count: int` (see Notes nudge below). The `today` router passes `now`.
 
 Frontend (`screens/Today.tsx`): a passive card titled by slot ("Morning meds") listing `due_meds`, shown only when non-empty. No buttons, no state — honors the no-taken-tracking decision.
+
+> **Operational note:** `current_med_slot` is computed from the server's local `now`. Slot boundaries are only correct if the deployment's clock (atlas) is set to the household timezone. The plan should verify atlas's TZ; only introduce an app-timezone config if it is not already local. No config built preemptively.
 
 ### Notes nudge
 
@@ -122,6 +133,8 @@ Matching the existing bar (0 warnings):
 
 **Backend**
 - `notes` service + router: newest-first ordering; POST stamps author; person scoping; DELETE permission — author ✓, admin ✓, other user → 403; missing → 404.
+- `notes` validation: empty/whitespace body → 422; over-length body → 422; body is trimmed.
+- **MCP** (`mcpserver/tests/`): `list_notes` returns newest-first; `add_note` posts via the shared service with the configured author and enforces the same validation.
 - `today_rollup`: slot boundaries (11:59 → morning, 12:00 → noon, 15:59 → noon, 16:00 → evening, 20:00 → bedtime); `due_meds` excludes PRN and inactive meds; `new_notes_count` counts only notes from the last 24h.
 
 **Frontend**
@@ -135,9 +148,10 @@ Matching the existing bar (0 warnings):
 
 ## Build sequence (for the implementation plan)
 
-1. Notes backend (model → schema → service → router → migration) + tests.
-2. Notes frontend (types/hooks → screen → nav tab) + tests.
-3. Reminders backend (`today_rollup(now)` + `due_meds` helper + schema) + tests.
-4. Reminders frontend (`useNow` + countdown + med banner) + tests.
-5. Notes nudge on Today + woven polish pass on touched surfaces.
-6. Full-suite verification (backend + frontend + migration) and a11y spot-check at `text-large`.
+1. Notes backend (model → schema → service incl. validation → router → migration) + tests.
+2. Notes MCP tools (`list_notes` / `add_note` over the shared service) + tests.
+3. Notes frontend (types/hooks → screen → nav tab) + tests.
+4. Reminders backend (`today_rollup(now)` + `due_meds` helper + `new_notes_count` + schema; verify atlas TZ) + tests.
+5. Reminders frontend (`useNow` + countdown w/ color-paired urgency + med banner) + tests.
+6. Notes nudge on Today + woven polish pass on touched surfaces.
+7. Full-suite verification (backend + frontend + mcpserver + migration) and a11y spot-check at `text-large`.
