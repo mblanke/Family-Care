@@ -1,11 +1,16 @@
-// PersonBadge.tsx — color + name together, always
-import { personStyle, type Person } from "../lib/people";
+// Person identity = color + name, always together (never color alone).
+// Built on the themed Badge; the person's color tints the border + dot.
+import { type Person } from "../lib/people";
+import { Badge } from "@/components/ui/badge";
+
 export function PersonBadge({ person }: { person: Person }) {
   return (
-    <span style={personStyle(person)}
-      className="inline-flex items-center gap-2 border-4 rounded-xl px-3 py-1 text-base font-semibold">
-      <span aria-hidden className="w-4 h-4 rounded-full" style={{ background: person.color }} />
+    <Badge
+      variant="outline"
+      style={{ borderColor: person.color, color: "hsl(var(--foreground))" }}
+    >
+      <span aria-hidden className="h-4 w-4 rounded-full" style={{ background: person.color }} />
       {person.name}
-    </span>
+    </Badge>
   );
 }

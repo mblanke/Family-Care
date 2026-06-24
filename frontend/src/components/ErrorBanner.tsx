@@ -1,11 +1,14 @@
-// ErrorBanner.tsx — full-width error banner, icon + text, visible ≥8s then auto-dismisses
+// Compatibility shim → fires a sonner error toast, then clears the caller's state.
+// Existing screens render `{error && <ErrorBanner message={error} onDone={...} />}`;
+// this keeps that contract while routing feedback through the unified toast system.
 import { useEffect } from "react";
+import { toast } from "sonner";
+
 export function ErrorBanner({ message, onDone }: { message: string; onDone: () => void }) {
-  useEffect(() => { const t = setTimeout(onDone, 8000); return () => clearTimeout(t); }, [onDone]);
-  return (
-    <div role="alert" className="fixed top-0 inset-x-0 bg-red-700 text-paper text-big
-                                 font-bold p-5 flex items-center gap-3 justify-center z-50">
-      <span aria-hidden="true">⚠️</span><span>{message}</span>
-    </div>
-  );
+  useEffect(() => {
+    if (message) toast.error(message);
+    onDone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [message]);
+  return null;
 }

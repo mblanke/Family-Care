@@ -1,12 +1,13 @@
-// Button.tsx — solid, ≥60px, text + icon (never icon-only for primary)
-import type { ButtonHTMLAttributes, ReactNode } from "react";
-export function Button({ icon, children, ...rest }:
-  ButtonHTMLAttributes<HTMLButtonElement> & { icon?: ReactNode }) {
+// Compatibility shim → the themed shadcn Button. Preserves the old `icon` API
+// so existing screens keep working; new screens should import "@/components/ui/button".
+import type { ReactNode } from "react";
+import { Button as UiButton, type ButtonProps } from "@/components/ui/button";
+
+export function Button({ icon, children, ...rest }: ButtonProps & { icon?: ReactNode }) {
   return (
-    <button {...rest}
-      className="min-h-touch min-w-touch px-6 rounded-2xl bg-brand text-paper text-big
-                 font-semibold inline-flex items-center gap-3 active:scale-95 disabled:opacity-50">
-      {icon}<span>{children}</span>
-    </button>
+    <UiButton {...rest}>
+      {icon}
+      {children != null && <span>{children}</span>}
+    </UiButton>
   );
 }

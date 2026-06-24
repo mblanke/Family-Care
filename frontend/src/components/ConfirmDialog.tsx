@@ -1,22 +1,46 @@
-// ConfirmDialog.tsx — big modal for destructive actions (never a small toast)
+// Big, accessible confirmation modal for destructive actions (never a toast).
+// Same props as before; now backed by Radix Dialog with focus trap + Esc/overlay close.
 import type { ReactNode } from "react";
-export function ConfirmDialog({ open, title, body, confirmLabel, onConfirm, onCancel }: {
-  open: boolean; title: string; body?: ReactNode; confirmLabel: string;
-  onConfirm: () => void; onCancel: () => void; }) {
-  if (!open) return null;
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+
+export function ConfirmDialog({
+  open,
+  title,
+  body,
+  confirmLabel,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  title: string;
+  body?: ReactNode;
+  confirmLabel: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-6" role="dialog" aria-modal="true">
-      <div className="bg-paper rounded-3xl p-8 max-w-lg w-full flex flex-col gap-6">
-        <h2 className="text-huge font-bold">{title}</h2>
+    <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
+      <DialogContent aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
         {body && <div className="text-big">{body}</div>}
-        <div className="flex gap-touch justify-end">
-          <button onClick={onCancel}
-            className="min-h-touch px-6 rounded-2xl border-4 text-big font-semibold">Keep</button>
-          <button onClick={onConfirm}
-            className="min-h-touch px-6 rounded-2xl bg-red-700 text-paper text-big font-semibold">
-            {confirmLabel}</button>
-        </div>
-      </div>
-    </div>
+        <DialogFooter className="gap-touch">
+          <Button variant="outline" onClick={onCancel}>
+            Keep
+          </Button>
+          <Button variant="destructive" onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
