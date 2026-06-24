@@ -30,9 +30,11 @@ _BIRTHDAYS = [
 ]
 
 _CONTACTS = [
-    ("Noriko (in-home foot care)",        "other",      "613-204-3212", False),
-    ("DRUGStore Pharmacy (Stittsville)",  "pharmacist", "613-831-9277", False),
-    ("Ambulance",                         "paramedics", "911",          True),
+    # (name, role, phone, is_emergency, notes)
+    ("Noriko (in-home foot care)",                         "other",      "613-204-3212", False, None),
+    ("Pharmacy - Browns Independent Grocer (Stittsville)", "pharmacist", "613-831-9277", False, None),
+    ("Dr. Ron Hall (Family Doctor)",                       "doctor",     "343-598-6938", False, "ronlhalloffice@gmail.com"),
+    ("Ambulance",                                          "paramedics", "911",          True,  None),
 ]
 
 _BILLS = [
@@ -70,8 +72,8 @@ def seed(db: Session) -> None:
 
     # --- Contacts ---
     if db.scalar(select(Contact)) is None:
-        for i, (name, role, phone, is_emergency) in enumerate(_CONTACTS):
-            contacts_svc.create(db, name=name, role=role, phone=phone,
+        for i, (name, role, phone, is_emergency, notes) in enumerate(_CONTACTS):
+            contacts_svc.create(db, name=name, role=role, phone=phone, notes=notes,
                                 is_emergency=is_emergency, sort_order=i)
 
     # --- Appointments ---
