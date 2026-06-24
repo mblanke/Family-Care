@@ -13,6 +13,7 @@ import {
   Users,
   Phone,
   NotebookPen,
+  Receipt,
   PanelLeftClose,
   PanelLeftOpen,
   type LucideIcon,
@@ -28,6 +29,7 @@ import { MonthView } from "./MonthView";
 import { Accounts } from "./Accounts";
 import { Contacts } from "../screens/Contacts";
 import { Notes } from "../screens/Notes";
+import { Bills } from "../screens/Bills";
 import { cn } from "@/lib/utils";
 
 type Tab =
@@ -40,7 +42,8 @@ type Tab =
   | "bp"
   | "accounts"
   | "contacts"
-  | "notes";
+  | "notes"
+  | "bills";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "today", label: "Today", icon: Home },
@@ -53,6 +56,7 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "accounts", label: "Accounts", icon: Users },
   { id: "contacts", label: "Contacts", icon: Phone },
   { id: "notes", label: "Notes", icon: NotebookPen },
+  { id: "bills", label: "Bills", icon: Receipt },
 ];
 
 export function AdminLayout() {
@@ -121,6 +125,7 @@ export function AdminLayout() {
           {tab === "accounts" && <Accounts />}
           {tab === "contacts" && <Contacts />}
           {tab === "notes" && <Notes />}
+          {tab === "bills" && <Bills />}
         </div>
       </main>
     </div>
