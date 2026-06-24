@@ -9,3 +9,4 @@ from app.models.bp_reading import BpReading, BpTarget  # noqa: F401
 from app.models.contact import Contact  # noqa: F401
 from app.models.note import Note  # noqa: F401
 from app.models.bill import Bill  # noqa: F401
+from app.models.med_pickup import MedPickup  # noqa: F401
