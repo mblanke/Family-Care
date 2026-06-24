@@ -76,16 +76,27 @@ def seed(db: Session) -> None:
 
     # --- Appointments ---
     if db.scalar(select(Appointment)) is None and admin:
-        near_future = (datetime.now() + timedelta(days=4)).replace(
-            hour=14, minute=0, second=0, microsecond=0
+        year = date.today().year
+        # Hearing test (Lise + Warner) — June 8, 1pm, needs a ride
+        appointments.create(
+            db,
+            title="Hearing test",
+            start=datetime(year, 6, 8, 13, 0),
+            for_both=True,
+            needs_ride=True,
+            recurrence="none",
+            created_by=admin.id,
         )
+        # Noriko in-home foot care — both, monthly on the 30th at 2pm, $70 each
         appointments.create(
             db,
             title="Noriko in-home foot care",
-            start=near_future,
+            start=datetime(year, 6, 30, 14, 0),
             for_both=True,
             needs_ride=False,
-            recurrence="none",
+            notes="$70 each",
+            recurrence="monthly",
+            recur_day=30,
             created_by=admin.id,
         )
 

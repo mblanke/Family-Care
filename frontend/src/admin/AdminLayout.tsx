@@ -53,10 +53,10 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "birthdays", label: "Birthdays", icon: Cake },
   { id: "meds", label: "Medications", icon: Pill },
   { id: "bp", label: "Blood Pressure", icon: HeartPulse },
-  { id: "accounts", label: "Accounts", icon: Users },
   { id: "contacts", label: "Contacts", icon: Phone },
   { id: "notes", label: "Notes", icon: NotebookPen },
   { id: "bills", label: "Bills", icon: Receipt },
+  { id: "accounts", label: "Accounts", icon: Users },
 ];
 
 export function AdminLayout() {
