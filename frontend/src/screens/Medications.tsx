@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, NotebookPen, Pill } from "lucide-react";
 import { api } from "../api/client";
@@ -9,10 +9,12 @@ import { notify } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/EmptyState";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScanReview } from "../admin/ScanReview";
+import type { MedPickup } from "../api/types";
 
 interface Med {
   id: number;
@@ -95,6 +97,34 @@ export function Medications() {
   const regimen = data?.regimen ?? [];
   const history = data?.history ?? [];
 
+  // Pack pickup schedule state (admin only)
+  const [pickupCadence, setPickupCadence] = useState<"weekly" | "biweekly" | "monthly">("monthly");
+  const [pickupDate, setPickupDate] = useState("");
+
+  const { data: pickups } = useQuery({
+    queryKey: keys.medPickups,
+    queryFn: () => api.get<MedPickup[]>("/api/med-pickups"),
+    enabled: isAdmin,
+  });
+
+  // Prefill form whenever selected person or loaded pickups change
+  useEffect(() => {
+    if (!pickups || selected == null) return;
+    const row = pickups.find((p) => p.person_id === selected);
+    if (row) {
+      setPickupCadence(row.cadence);
+      setPickupDate(row.next_pickup ?? "");
+    } else {
+      setPickupCadence("monthly");
+      setPickupDate("");
+    }
+  }, [pickups, selected]);
+
+  const savePickup = useApiMutation(
+    () => api.put(`/api/people/${selected}/med-pickup`, { cadence: pickupCadence, next_pickup: pickupDate }),
+    { success: "Pickup schedule saved", invalidate: [keys.medPickups, keys.today] },
+  );
+
   const refresh = () => qc.invalidateQueries({ queryKey: ["medications"] });
 
   const addMed = useApiMutation(
@@ -157,6 +187,45 @@ export function Medications() {
       <p className="text-base italic text-muted-foreground">
         A personal record to share with your doctor or pharmacist — not medical advice.
       </p>
+
+      {isAdmin && selected != null && (
+        <Card className="flex max-w-xl flex-col gap-3 p-5">
+          <h3 className="font-display text-big font-bold">Pack pickup</h3>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="pickup-cadence">Cadence</Label>
+            <Select
+              value={pickupCadence}
+              onValueChange={(v) => setPickupCadence(v as "weekly" | "biweekly" | "monthly")}
+            >
+              <SelectTrigger id="pickup-cadence" aria-label="Pickup cadence">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="weekly">Weekly</SelectItem>
+                <SelectItem value="biweekly">Biweekly</SelectItem>
+                <SelectItem value="monthly">Monthly</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="pickup-date">Next pickup date</Label>
+            <Input
+              id="pickup-date"
+              type="date"
+              value={pickupDate}
+              onChange={(e) => setPickupDate(e.target.value)}
+              aria-label="Next pickup date"
+            />
+          </div>
+          <Button
+            onClick={() => savePickup.mutate()}
+            disabled={savePickup.isPending}
+            aria-label="Save pickup schedule"
+          >
+            Save
+          </Button>
+        </Card>
+      )}
 
       {isLoading ? (
         <Skeleton className="h-32 w-full rounded-2xl" />
