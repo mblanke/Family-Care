@@ -17,7 +17,7 @@ function greetingFor(hour: number): string {
   return "Good evening";
 }
 
-export function Today() {
+export function Today({ onOpenNotes: _onOpenNotes }: { onOpenNotes?: () => void } = {}) {
   const { data, isLoading } = useToday();
   const { map } = usePeopleMap();
 

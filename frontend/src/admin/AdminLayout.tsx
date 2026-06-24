@@ -12,6 +12,7 @@ import {
   HeartPulse,
   Users,
   Phone,
+  NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
   type LucideIcon,
@@ -26,6 +27,7 @@ import { BpLog } from "../screens/BpLog";
 import { MonthView } from "./MonthView";
 import { Accounts } from "./Accounts";
 import { Contacts } from "../screens/Contacts";
+import { Notes } from "../screens/Notes";
 import { cn } from "@/lib/utils";
 
 type Tab =
@@ -37,7 +39,8 @@ type Tab =
   | "meds"
   | "bp"
   | "accounts"
-  | "contacts";
+  | "contacts"
+  | "notes";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "today", label: "Today", icon: Home },
@@ -49,6 +52,7 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "bp", label: "Blood Pressure", icon: HeartPulse },
   { id: "accounts", label: "Accounts", icon: Users },
   { id: "contacts", label: "Contacts", icon: Phone },
+  { id: "notes", label: "Notes", icon: NotebookPen },
 ];
 
 export function AdminLayout() {
@@ -102,7 +106,7 @@ export function AdminLayout() {
 
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-5xl">
-          {tab === "today" && <Today />}
+          {tab === "today" && <Today onOpenNotes={() => setTab("notes")} />}
           {tab === "schedule" && (
             <>
               <Schedule canEdit />
@@ -116,6 +120,7 @@ export function AdminLayout() {
           {tab === "bp" && <BpLog />}
           {tab === "accounts" && <Accounts />}
           {tab === "contacts" && <Contacts />}
+          {tab === "notes" && <Notes />}
         </div>
       </main>
     </div>

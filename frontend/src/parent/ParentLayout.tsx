@@ -3,17 +3,18 @@
 // content, and stays in the exact same place every visit — key for relearning.
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Home, ListChecks, ShoppingCart, Pill, HeartPulse, Phone, type LucideIcon } from "lucide-react";
+import { Home, ListChecks, ShoppingCart, Pill, HeartPulse, Phone, NotebookPen, type LucideIcon } from "lucide-react";
 import { Today } from "../screens/Today";
 import { TodoScreen } from "../screens/TodoScreen";
 import { GroceryScreen } from "../screens/GroceryScreen";
 import { Medications } from "../screens/Medications";
 import { BpLog } from "../screens/BpLog";
 import { Contacts } from "../screens/Contacts";
+import { Notes } from "../screens/Notes";
 import { usePrefersReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-type Tab = "today" | "todo" | "grocery" | "meds" | "bp" | "contacts";
+type Tab = "today" | "todo" | "grocery" | "meds" | "bp" | "contacts" | "notes";
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "today", label: "Today", icon: Home },
   { id: "todo", label: "To-do", icon: ListChecks },
@@ -21,6 +22,7 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "meds", label: "Meds", icon: Pill },
   { id: "bp", label: "BP", icon: HeartPulse },
   { id: "contacts", label: "Contacts", icon: Phone },
+  { id: "notes", label: "Notes", icon: NotebookPen },
 ];
 
 export function ParentLayout() {
@@ -31,12 +33,13 @@ export function ParentLayout() {
     <div className="flex h-full flex-col">
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl">
-          {tab === "today" && <Today />}
+          {tab === "today" && <Today onOpenNotes={() => setTab("notes")} />}
           {tab === "todo" && <TodoScreen />}
           {tab === "grocery" && <GroceryScreen />}
           {tab === "meds" && <Medications />}
           {tab === "bp" && <BpLog />}
           {tab === "contacts" && <Contacts />}
+          {tab === "notes" && <Notes />}
         </div>
       </main>
 

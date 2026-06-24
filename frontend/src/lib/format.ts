@@ -10,3 +10,13 @@ export function formatDay(iso: string): string {
   const d = new Date(iso + (iso.length === 10 ? "T00:00:00" : ""));
   return d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 }
+export function formatRelative(iso: string, now: Date = new Date()): string {
+  const then = new Date(iso.length === 10 ? iso + "T00:00:00" : iso);
+  const min = Math.round((now.getTime() - then.getTime()) / 60000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr} hour${hr === 1 ? "" : "s"} ago`;
+  const day = Math.round(hr / 24);
+  return `${day} day${day === 1 ? "" : "s"} ago`;
+}
