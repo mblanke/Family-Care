@@ -1,13 +1,22 @@
-// Shared TanStack Query hooks. Centralizes query keys + fetchers so screens get
-// caching, loading, and error state for free, and mutations can invalidate cleanly.
-import { useQuery } from "@tanstack/react-query";
+// Shared TanStack Query layer. Centralizes query keys + fetchers so screens get
+// caching, loading, and error state for free, and mutations invalidate cleanly.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
+import { notify } from "../lib/toast";
 import type { Person } from "../lib/people";
 import type { TodayData } from "./types";
 
 export const keys = {
   people: ["people"] as const,
   today: ["today"] as const,
+  todos: ["todos"] as const,
+  grocery: (store: string) => ["grocery", store] as const,
+  contacts: ["contacts"] as const,
+  week: ["week"] as const,
+  birthdays: ["birthdays"] as const,
+  accounts: ["accounts"] as const,
+  medications: (personId: number) => ["medications", personId] as const,
+  bp: (personId: number, days: number) => ["bp", personId, days] as const,
 };
 
 export function usePeople() {
@@ -23,4 +32,31 @@ export function usePeopleMap() {
   const q = usePeople();
   const map = new Map((q.data ?? []).map((p) => [p.id, p]));
   return { ...q, map };
+}
+
+/**
+ * Wrap a mutation with unified feedback: optional success toast, query
+ * invalidation, and a directive error toast. Omit `success` for silent
+ * mutations (toggles, steppers) that shouldn't toast on every tap.
+ */
+export function useApiMutation<TArgs = void>(
+  fn: (args: TArgs) => Promise<unknown>,
+  opts?: {
+    success?: string | ((args: TArgs) => string);
+    invalidate?: readonly (readonly unknown[])[];
+    onDone?: () => void;
+  },
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (_data, args) => {
+      if (opts?.success) {
+        notify.success(typeof opts.success === "function" ? opts.success(args) : opts.success);
+      }
+      opts?.invalidate?.forEach((k) => qc.invalidateQueries({ queryKey: k as unknown[] }));
+      opts?.onDone?.();
+    },
+    onError: (err) => notify.error(err),
+  });
 }
