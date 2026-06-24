@@ -1,16 +1,31 @@
-// MonthView.tsx — admin month overview of all appointments + birthdays in a calendar grid
+// MonthView.tsx — admin month overview of appointments + birthdays + bills in a
+// calendar grid. Every item is a button that opens a read-only detail dialog.
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Cake } from "lucide-react";
+import { ChevronLeft, ChevronRight, Cake, Receipt, MapPin, Car } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { keys, usePeopleMap } from "@/api/hooks";
-import type { Occurrence, Birthday } from "../api/types";
+import type { Occurrence, Birthday, Bill } from "../api/types";
 import type { Person } from "../lib/people";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { formatTime } from "../lib/format";
 import { staggerContainer, fadeUpItem, usePrefersReducedMotion } from "@/lib/motion";
+
+// A calendar item the user can click on. Discriminated by `kind`.
+type CalItem =
+  | { kind: "appointment"; data: Occurrence }
+  | { kind: "birthday"; data: Birthday }
+  | { kind: "bill"; data: Bill };
 
 function getMonthBounds(year: number, month: number): { start: string; end: string } {
   const end = new Date(year, month + 1, 0);
@@ -24,28 +39,47 @@ function isoDate(iso: string): string {
   return iso.slice(0, 10);
 }
 
+function ordinal(d: number): string {
+  const s = 11 <= d % 100 && d % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[d % 10] ?? "th");
+  return `${d}${s}`;
+}
+
+function billDayLabel(b: Bill): string {
+  return b.due_day_end ? `${ordinal(b.due_day_start)}–${ordinal(b.due_day_end)}` : ordinal(b.due_day_start);
+}
+
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-// One day in the grid. Today is ringed; each chip is tinted with the person's
-// color (color + the title text together, never color alone).
+// One day in the grid. Today is ringed. Each chip is a button (color + the text
+// together, never color alone): person-tinted appointments, amber birthdays,
+// green bills.
 function DayCell({
   dayNum,
   appts,
   bdays,
+  bills,
   isToday,
   peopleMap,
+  onSelect,
 }: {
   dayNum: number;
   appts: Occurrence[];
   bdays: Birthday[];
+  bills: Bill[];
   isToday: boolean;
   peopleMap: Map<number, Person>;
+  onSelect: (item: CalItem) => void;
 }) {
+  const chip =
+    "flex w-full items-center gap-1 truncate rounded-xl border-2 px-2 py-1 text-left text-base font-semibold transition hover:brightness-95";
   return (
     <Card
-      className={`flex min-h-[120px] flex-col gap-2 p-3 ${
-        isToday ? "ring-2 ring-primary" : ""
-      }`}
+      className={`flex min-h-[120px] flex-col gap-2 p-3 ${isToday ? "ring-2 ring-primary" : ""}`}
     >
       <span
         className={`text-base font-bold ${
@@ -61,9 +95,10 @@ function DayCell({
           const person = a.person_id != null ? peopleMap.get(a.person_id) : undefined;
           const color = person?.color;
           return (
-            <div
+            <button
               key={`${a.appointment_id}-${a.start}`}
-              className="truncate rounded-xl border-2 px-2 py-1 text-base font-semibold"
+              onClick={() => onSelect({ kind: "appointment", data: a })}
+              className={chip}
               style={
                 color
                   ? { borderColor: color, background: `${color}1f` }
@@ -71,22 +106,88 @@ function DayCell({
               }
               title={a.title}
             >
-              {a.title}
-            </div>
+              <span className="truncate">{a.title}</span>
+            </button>
           );
         })}
         {bdays.map((b) => (
-          <div
+          <button
             key={`bday-${b.id}`}
-            className="flex items-center gap-1 truncate rounded-xl border-2 border-highlight/40 bg-highlight/15 px-2 py-1 text-base font-semibold text-highlight"
+            onClick={() => onSelect({ kind: "birthday", data: b })}
+            className={`${chip} border-highlight/40 bg-highlight/15 text-highlight`}
             title={`${b.name}'s birthday`}
           >
             <Cake className="h-4 w-4 shrink-0" aria-hidden />
             <span className="truncate">{b.name}</span>
-          </div>
+          </button>
+        ))}
+        {bills.map((b) => (
+          <button
+            key={`bill-${b.id}`}
+            onClick={() => onSelect({ kind: "bill", data: b })}
+            className={`${chip} border-confirm/40 bg-confirm/15 text-confirm`}
+            title={`${b.name} bill due`}
+          >
+            <Receipt className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="truncate">{b.name}</span>
+          </button>
         ))}
       </div>
     </Card>
+  );
+}
+
+function ItemDetails({ item, peopleMap }: { item: CalItem; peopleMap: Map<number, Person> }) {
+  if (item.kind === "appointment") {
+    const a = item.data;
+    const person = a.person_id != null ? peopleMap.get(a.person_id) : undefined;
+    const who = a.for_both ? "Both" : (person?.name ?? "Everyone");
+    return (
+      <div className="flex flex-col gap-3">
+        <DialogHeader>
+          <DialogTitle>{a.title}</DialogTitle>
+          <DialogDescription>{formatTime(a.start)} · {who}</DialogDescription>
+        </DialogHeader>
+        {a.location && (
+          <p className="flex items-center gap-2 text-big">
+            <MapPin className="h-5 w-5 shrink-0 text-muted-foreground" /> {a.location}
+          </p>
+        )}
+        {a.needs_ride && (
+          <p className="flex items-center gap-2 text-big font-semibold text-primary">
+            <Car className="h-5 w-5 shrink-0" /> Needs a ride
+          </p>
+        )}
+        {a.notes && <p className="text-base text-muted-foreground">{a.notes}</p>}
+      </div>
+    );
+  }
+  if (item.kind === "birthday") {
+    const b = item.data;
+    return (
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2">
+          <Cake className="h-6 w-6 text-highlight" /> {b.name}
+        </DialogTitle>
+        <DialogDescription>
+          Birthday · {MONTH_NAMES[b.month - 1]} {ordinal(b.day)}
+          {b.year ? ` · born ${b.year}` : ""}
+        </DialogDescription>
+      </DialogHeader>
+    );
+  }
+  const b = item.data;
+  return (
+    <DialogHeader>
+      <DialogTitle className="flex items-center gap-2">
+        <Receipt className="h-6 w-6 text-confirm" /> {b.name}
+      </DialogTitle>
+      <DialogDescription>
+        {b.holder ? `${b.holder} · ` : ""}
+        Due {billDayLabel(b)}
+        {b.cadence === "annual" ? ` of ${MONTH_NAMES[(b.month ?? 1) - 1]}` : " each month"}
+      </DialogDescription>
+    </DialogHeader>
   );
 }
 
@@ -94,6 +195,7 @@ export function MonthView() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth()); // 0-indexed
+  const [selected, setSelected] = useState<CalItem | null>(null);
   const reduced = usePrefersReducedMotion();
 
   const { map: peopleMap } = usePeopleMap();
@@ -103,10 +205,14 @@ export function MonthView() {
     queryKey: ["appointments", start, end],
     queryFn: () => api.get<Occurrence[]>(`/api/appointments?start=${start}&end=${end}`),
   });
-  // Birthdays recur every year, so we match on month/day regardless of year.
+  // Birthdays + bills recur, so we match on month/day rather than a stored date.
   const { data: bdays = [] } = useQuery({
     queryKey: keys.birthdays,
     queryFn: () => api.get<Birthday[]>("/api/birthdays"),
+  });
+  const { data: bills = [] } = useQuery({
+    queryKey: keys.bills,
+    queryFn: () => api.get<Bill[]>("/api/bills"),
   });
 
   function prev(): void {
@@ -130,14 +236,27 @@ export function MonthView() {
     now.getDate(),
   ).padStart(2, "0")}`;
 
+  // A bill falls on day `d` if d is within its due window, and (monthly → every
+  // month) or (annual → only its month).
+  function billsOn(d: number): Bill[] {
+    return bills.filter((b) => {
+      if (!b.active) return false;
+      if (b.cadence === "annual" && b.month !== month + 1) return false;
+      const endDay = b.due_day_end ?? b.due_day_start;
+      return d >= b.due_day_start && d <= endDay;
+    });
+  }
+
   // Build grid cells: leading blanks + numbered days
   const cells: Array<{
     dayNum: number | null;
     iso: string | null;
     appts: Occurrence[];
     bdays: Birthday[];
+    bills: Bill[];
   }> = [];
-  for (let i = 0; i < firstDay; i++) cells.push({ dayNum: null, iso: null, appts: [], bdays: [] });
+  for (let i = 0; i < firstDay; i++)
+    cells.push({ dayNum: null, iso: null, appts: [], bdays: [], bills: [] });
   for (let d = 1; d <= daysInMonth; d++) {
     const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     cells.push({
@@ -145,6 +264,7 @@ export function MonthView() {
       iso,
       appts: appts.filter((a) => isoDate(a.start) === iso),
       bdays: bdays.filter((b) => b.month === month + 1 && b.day === d),
+      bills: billsOn(d),
     });
   }
 
@@ -189,14 +309,22 @@ export function MonthView() {
                   dayNum={c.dayNum}
                   appts={c.appts}
                   bdays={c.bdays}
+                  bills={c.bills}
                   isToday={c.iso === todayIso}
                   peopleMap={peopleMap}
+                  onSelect={setSelected}
                 />
               </motion.div>
             ),
           )}
         </motion.div>
       )}
+
+      <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
+        <DialogContent>
+          {selected && <ItemDetails item={selected} peopleMap={peopleMap} />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
