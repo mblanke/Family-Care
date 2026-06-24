@@ -1,0 +1,246 @@
+// Dev-only demo mode. Activated by visiting `?demo` (admin) or `?demo=parent`.
+// Patches window.fetch with a small stateful in-memory backend so the whole app
+// is clickable with sample data and NO real backend. Excluded from prod builds
+// (only dynamically imported in main.tsx under import.meta.env.DEV).
+
+function pad(n: number) {
+  return String(n).padStart(2, "0");
+}
+function isoAt(d: Date, h: number, m: number) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(h)}:${pad(m)}:00`;
+}
+function shift(days: number) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+export function installDemo() {
+  const role = new URLSearchParams(location.search).get("demo") === "parent" ? "parent" : "admin";
+  const today = new Date();
+
+  const people = [
+    { id: 1, name: "Dad", slug: "dad", color: "#1f6feb" },
+    { id: 2, name: "Mom", slug: "mom", color: "#a371f7" },
+  ];
+  const me = {
+    user: { id: 9, username: role, display_name: role === "parent" ? "Mom" : "Alex", role, font_scale: "normal", person_id: role === "parent" ? 2 : null },
+    app_display_name: "The Family Hub",
+  };
+
+  let nextId = 1000;
+  let todos = [
+    { id: 1, text: "Call pharmacy about refill", done: false, assignee_id: null, done_at: null },
+    { id: 2, text: "Refill the water filter", done: false, assignee_id: null, done_at: null },
+    { id: 3, text: "Book Dad's haircut", done: false, assignee_id: null, done_at: null },
+    { id: 4, text: "Pick up dry cleaning", done: true, assignee_id: null, done_at: isoAt(today, 9, 0) },
+  ];
+  let grocery = [
+    { id: 1, name: "Eggs", store: "costco", qty: 2, checked: false },
+    { id: 2, name: "Olive oil", store: "costco", qty: 1, checked: false },
+    { id: 3, name: "Milk", store: "grocery", qty: 1, checked: false },
+    { id: 4, name: "Bananas", store: "either", qty: 3, checked: true },
+  ];
+  let contacts = [
+    { id: 1, name: "Ambulance / Fire", role: "paramedics", phone: "911", address: null, notes: "Emergency only", person_id: null, is_emergency: true },
+    { id: 2, name: "Dr. Lee", role: "doctor", phone: "555-0100", address: "12 Clinic Rd, Springfield", notes: "Cardiology", person_id: 1, is_emergency: false },
+    { id: 3, name: "Sunrise Pharmacy", role: "pharmacist", phone: "555-0199", address: null, notes: null, person_id: null, is_emergency: false },
+  ];
+  let birthdays = [
+    { id: 1, name: "Grandpa Joe", month: today.getMonth() + 1, day: Math.min(28, today.getDate() + 8), year: 1945 },
+    { id: 2, name: "Sarah", month: today.getMonth() + 1, day: Math.min(28, today.getDate() + 20), year: 1990 },
+  ];
+
+  // Appointments: each is a concrete occurrence with a real date near today.
+  const appts = [
+    { appointment_id: 1, title: "Cardiology follow-up", day: 0, h: 14, m: 0, dur: 60, location: "Dr. Lee Clinic", person_id: 1, for_both: false, needs_ride: true },
+    { appointment_id: 2, title: "Physio", day: 0, h: 16, m: 30, dur: 45, location: "Wellness Centre", person_id: 2, for_both: false, needs_ride: false },
+    { appointment_id: 3, title: "Pharmacy pickup", day: 1, h: 11, m: 0, dur: 30, location: "Sunrise Pharmacy", person_id: 1, for_both: false, needs_ride: true },
+    { appointment_id: 4, title: "Family dinner", day: 2, h: 18, m: 0, dur: 120, location: "Home", person_id: null, for_both: true, needs_ride: false },
+    { appointment_id: 5, title: "Dentist", day: 5, h: 9, m: 30, dur: 60, location: "Bright Smiles", person_id: 2, for_both: false, needs_ride: true },
+    { appointment_id: 6, title: "Book club", day: 9, h: 19, m: 0, dur: 90, location: "Library", person_id: 2, for_both: false, needs_ride: false },
+    { appointment_id: 7, title: "Eye exam", day: -3, h: 10, m: 0, dur: 45, location: "VisionCare", person_id: 1, for_both: false, needs_ride: true },
+  ];
+  function occ(a: (typeof appts)[number]) {
+    const d = shift(a.day);
+    return {
+      appointment_id: a.appointment_id,
+      title: a.title,
+      start: isoAt(d, a.h, a.m),
+      end: isoAt(d, a.h + Math.floor((a.m + a.dur) / 60), (a.m + a.dur) % 60),
+      location: a.location,
+      person_id: a.person_id,
+      for_both: a.for_both,
+      needs_ride: a.needs_ride,
+      notes: null,
+    };
+  }
+  const allOccurrences = () => appts.map(occ);
+
+  const meds = {
+    regimen: [
+      { id: 9, name: "Amlodipine", dose: "5 mg", slot: "morning", purpose: "Blood pressure", prescriber: "Dr. Lee", prn: false, active: true, pack_pickup: null },
+      { id: 10, name: "Atorvastatin", dose: "20 mg", slot: "bedtime", purpose: "Cholesterol", prescriber: "Dr. Lee", prn: false, active: true, pack_pickup: null },
+      { id: 11, name: "Acetaminophen", dose: "500 mg", slot: "noon", purpose: "Pain, as needed", prescriber: null, prn: true, active: true, pack_pickup: null },
+    ],
+    history: [
+      { id: 1, change_type: "added", summary: "Started Amlodipine 5 mg (morning)", reason: null, recorded_at: isoAt(shift(-30), 10, 0), medication_id: 9 },
+      { id: 2, change_type: "dose", summary: "Atorvastatin 10 mg → 20 mg", reason: "Dr. Lee increased", recorded_at: isoAt(shift(-12), 15, 0), medication_id: 10 },
+    ],
+  };
+  const bp = {
+    readings: [
+      { id: 1, systolic: 134, diastolic: 84, pulse: 72, taken_at: isoAt(shift(-10), 9, 0), note: null, status: null },
+      { id: 2, systolic: 129, diastolic: 81, pulse: 70, taken_at: isoAt(shift(-7), 9, 0), note: null, status: null },
+      { id: 3, systolic: 131, diastolic: 82, pulse: 74, taken_at: isoAt(shift(-4), 9, 0), note: null, status: null },
+      { id: 4, systolic: 126, diastolic: 79, pulse: 68, taken_at: isoAt(shift(-1), 9, 0), note: null, status: null },
+    ],
+    target: null,
+  };
+  const accounts = [
+    { id: 1, username: "alex", display_name: "Alex", role: "admin", person_id: null, active: true },
+    { id: 2, username: "mom", display_name: "Mom", role: "parent", person_id: 2, active: true },
+    { id: 3, username: "sam", display_name: "Sam", role: "family", person_id: null, active: true },
+  ];
+
+  const J = (data: unknown, status = 200) =>
+    Promise.resolve(new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }));
+
+  const openTodos = () => todos.filter((t) => !t.done);
+
+  const orig = window.fetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, opts?: RequestInit) => {
+    const u = (typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url) || "";
+    const m = (opts?.method || "GET").toUpperCase();
+    const body = opts?.body ? JSON.parse(opts.body as string) : {};
+    const path = u.split("?")[0];
+    let mm: RegExpMatchArray | null;
+
+    if (!u.includes("/api")) return orig(input as RequestInfo, opts);
+
+    // auth
+    if (path.endsWith("/api/auth/me")) return J(me);
+    if (path.endsWith("/api/auth/logout")) return J({}, 200);
+    if (path.includes("/api/auth/me/font-scale")) return J({}, 200);
+
+    // people
+    if (path.endsWith("/api/people")) return J(people);
+
+    // today
+    if (path.endsWith("/api/today")) {
+      const occ0 = allOccurrences().filter((o) => o.start.slice(0, 10) === isoAt(today, 0, 0).slice(0, 10));
+      return J({
+        appointments: occ0.sort((a, b) => a.start.localeCompare(b.start)),
+        rides_today: occ0.filter((o) => o.needs_ride),
+        open_todos: openTodos(),
+        upcoming_birthdays: [{ birthday_id: 1, name: "Grandpa Joe", next_date: isoAt(shift(8), 0, 0).slice(0, 10), days_until: 8, turning: today.getFullYear() - 1945 }],
+      });
+    }
+
+    // appointments range
+    if (path.endsWith("/api/appointments") && m === "GET") {
+      const sp = new URLSearchParams(u.split("?")[1] || "");
+      const start = sp.get("start") || "0000";
+      const end = sp.get("end") || "9999";
+      return J(allOccurrences().filter((o) => o.start >= start && o.start <= end));
+    }
+    if (path.endsWith("/api/appointments") && m === "POST") return J({ ...occ(appts[0]), appointment_id: nextId++ });
+    if (path.match(/\/api\/appointments\/\d+/)) return J({ ok: true });
+
+    // week
+    if (path.endsWith("/api/week")) {
+      const start = new Date(today);
+      start.setDate(start.getDate() - start.getDay());
+      const days = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(start);
+        d.setDate(d.getDate() + i);
+        const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        return { date: iso, appointments: allOccurrences().filter((o) => o.start.slice(0, 10) === iso) };
+      });
+      return J({ week_start: days[0].date, days, driver_runs: allOccurrences().filter((o) => o.needs_ride) });
+    }
+
+    // todos
+    if ((mm = path.match(/\/api\/todos\/(\d+)\/done/))) {
+      const t = todos.find((x) => x.id === +mm![1]);
+      if (t) t.done = body.done;
+      return J({});
+    }
+    if ((mm = path.match(/\/api\/todos\/(\d+)$/)) && m === "DELETE") {
+      todos = todos.filter((x) => x.id !== +mm![1]);
+      return J({}, 204);
+    }
+    if (path.endsWith("/api/todos")) {
+      if (m === "POST") {
+        todos.push({ id: nextId++, text: body.text, done: false, assignee_id: null, done_at: null });
+        return J({});
+      }
+      return J(todos);
+    }
+
+    // grocery
+    if ((mm = path.match(/\/api\/grocery\/(\d+)\/check/))) {
+      const g = grocery.find((x) => x.id === +mm![1]);
+      if (g) g.checked = body.checked;
+      return J({});
+    }
+    if ((mm = path.match(/\/api\/grocery\/(\d+)\/qty/))) {
+      const g = grocery.find((x) => x.id === +mm![1]);
+      if (g) g.qty = body.qty;
+      return J({});
+    }
+    if (path.endsWith("/api/grocery/clear-checked")) {
+      grocery = grocery.filter((g) => !g.checked);
+      return J({});
+    }
+    if (path.includes("/api/grocery")) {
+      if (m === "POST") {
+        grocery.push({ id: nextId++, name: body.name, store: body.store, qty: 1, checked: false });
+        return J({});
+      }
+      const store = new URLSearchParams(u.split("?")[1] || "").get("store") || "all";
+      return J(store === "all" ? grocery : grocery.filter((g) => g.store === store));
+    }
+
+    // contacts
+    if ((mm = path.match(/\/api\/contacts\/(\d+)$/)) && m === "DELETE") {
+      contacts = contacts.filter((c) => c.id !== +mm![1]);
+      return J({}, 204);
+    }
+    if (path.endsWith("/api/contacts")) {
+      if (m === "POST") {
+        contacts.push({ id: nextId++, ...body });
+        return J({});
+      }
+      return J(contacts);
+    }
+
+    // birthdays
+    if ((mm = path.match(/\/api\/birthdays\/(\d+)$/)) && m === "DELETE") {
+      birthdays = birthdays.filter((b) => b.id !== +mm![1]);
+      return J({}, 204);
+    }
+    if (path.endsWith("/api/birthdays")) {
+      if (m === "POST") {
+        birthdays.push({ id: nextId++, ...body });
+        return J({});
+      }
+      return J(birthdays);
+    }
+
+    // medications / bp / accounts (read-only sample; writes accepted)
+    if (path.includes("/medications")) return m === "GET" ? J(meds) : J({});
+    if (path.includes("/bp")) return m === "GET" ? J(bp) : J({});
+    if (path.endsWith("/api/accounts")) return m === "GET" ? J(accounts) : J({});
+
+    return J({}, 200);
+  };
+
+  // Friendly banner so it's obvious this is sample data.
+  const note = document.createElement("div");
+  note.textContent = "Demo mode — sample data, no backend";
+  note.style.cssText =
+    "position:fixed;bottom:88px;left:50%;transform:translateX(-50%);z-index:9999;background:#1f6feb;color:#fff;font:600 13px Inter,sans-serif;padding:6px 14px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.2);pointer-events:none;opacity:.92";
+  window.addEventListener("DOMContentLoaded", () => document.body.appendChild(note));
+  setTimeout(() => document.body.appendChild(note), 300);
+}

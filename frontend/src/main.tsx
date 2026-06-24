@@ -13,11 +13,28 @@ import { Toaster } from "@/components/ui/sonner";
 import { queryClient } from "@/lib/query";
 import { App } from "./App";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <App />
-      <Toaster />
-    </QueryClientProvider>
-  </StrictMode>,
-);
+function render() {
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <App />
+        <Toaster />
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+}
+
+// Demo mode: sample data, no backend. On in a VITE_DEMO build (shareable public
+// preview), or locally via `?demo` / `?demo=parent`. Install before first render.
+const demoOn =
+  import.meta.env.VITE_DEMO === "true" ||
+  (import.meta.env.DEV && new URLSearchParams(location.search).has("demo"));
+
+if (demoOn) {
+  import("./dev/demo").then(({ installDemo }) => {
+    installDemo();
+    render();
+  });
+} else {
+  render();
+}
