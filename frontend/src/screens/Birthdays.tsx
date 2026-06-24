@@ -1,100 +1,177 @@
 // Birthdays.tsx — list + add/delete (admin/family)
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { motion } from "framer-motion";
+import { Cake, Plus, Trash2 } from "lucide-react";
 import { api } from "../api/client";
 import type { Birthday } from "../api/types";
-import { Button } from "../components/Button";
+import { keys, useApiMutation } from "@/api/hooks";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/EmptyState";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { ErrorBanner } from "../components/ErrorBanner";
+import { staggerContainer, fadeUpItem, usePrefersReducedMotion } from "@/lib/motion";
 
-// Hoisted row helper
-function BirthdayRow({ b, canEdit, onDelete }:
-  { b: Birthday; canEdit: boolean; onDelete: (id: number) => void }) {
-  const monthName = new Date(b.year ?? 2000, b.month - 1, b.day)
-    .toLocaleDateString(undefined, { month: "long", day: "numeric" });
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+function formatDate(b: Birthday): string {
+  return new Date(b.year ?? 2000, b.month - 1, b.day).toLocaleDateString(undefined, {
+    month: "long",
+    day: "numeric",
+  });
+}
+
+function BirthdayRow({ b, canEdit, onDelete }: { b: Birthday; canEdit: boolean; onDelete: (b: Birthday) => void }) {
   return (
-    <li className="flex items-center gap-4 border-4 rounded-2xl p-4">
-      <span className="text-big flex-1">
-        🎂 {b.name} — {monthName}{b.year ? ` ${b.year}` : ""}
-      </span>
-      {canEdit && (
-        <button onClick={() => onDelete(b.id)} aria-label={`Delete ${b.name}`}
-                className="min-h-touch px-4 text-big">🗑</button>
-      )}
-    </li>
+    <motion.li variants={fadeUpItem}>
+      <Card className="flex items-center gap-4 p-4">
+        <Cake className="h-7 w-7 shrink-0 text-primary" aria-hidden />
+        <span className="flex-1 text-big">
+          {b.name} — {formatDate(b)}
+          {b.year ? ` ${b.year}` : ""}
+        </span>
+        {canEdit && (
+          <Button variant="ghost" size="icon" onClick={() => onDelete(b)} aria-label={`Delete ${b.name}`}>
+            <Trash2 />
+          </Button>
+        )}
+      </Card>
+    </motion.li>
   );
 }
 
+const EMPTY_FORM = { name: "", month: 1, day: 1, year: "" as number | "" };
+
 export function Birthdays({ canEdit }: { canEdit: boolean }) {
-  const [list, setList] = useState<Birthday[]>([]);
-  const [name, setName] = useState("");
-  const [month, setMonth] = useState(1);
-  const [day, setDay] = useState(1);
-  const [year, setYear] = useState<number | "">("");
+  const reduced = usePrefersReducedMotion();
+  const [form, setForm] = useState(EMPTY_FORM);
   const [toDelete, setToDelete] = useState<Birthday | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  function load(): void {
-    api.get<Birthday[]>("/api/birthdays").then(setList).catch(console.error);
-  }
-  useEffect(() => { load(); }, []);
+  const { data: list, isLoading } = useQuery({
+    queryKey: keys.birthdays,
+    queryFn: () => api.get<Birthday[]>("/api/birthdays"),
+  });
 
-  async function add(): Promise<void> {
-    if (!name.trim()) return;
-    try {
-      await api.post("/api/birthdays", {
-        name: name.trim(), month, day, year: year === "" ? null : year,
-      });
-      setName(""); setMonth(1); setDay(1); setYear("");
-      load();
-    } catch {
-      setError("Couldn't add birthday — please try again.");
-    }
-  }
+  const add = useApiMutation(
+    (f: typeof EMPTY_FORM) =>
+      api.post("/api/birthdays", {
+        name: f.name.trim(),
+        month: f.month,
+        day: f.day,
+        year: f.year === "" ? null : f.year,
+      }),
+    {
+      success: "Birthday added",
+      invalidate: [keys.birthdays],
+      onDone: () => setForm(EMPTY_FORM),
+    },
+  );
 
-  async function remove(id: number): Promise<void> {
-    setToDelete(null);
-    try {
-      await api.delete(`/api/birthdays/${id}`);
-      load();
-    } catch {
-      setError("Couldn't delete birthday — please try again.");
-    }
-  }
+  const remove = useApiMutation((b: Birthday) => api.delete(`/api/birthdays/${b.id}`), {
+    success: "Birthday removed",
+    invalidate: [keys.birthdays],
+    onDone: () => setToDelete(null),
+  });
 
   return (
-    <div className="p-6 flex flex-col gap-6">
-      {error && <ErrorBanner message={error} onDone={() => setError(null)} />}
-      <h2 className="text-huge font-bold">Birthdays</h2>
-      <ul className="flex flex-col gap-3">
-        {list.map(b => (
-          <BirthdayRow key={b.id} b={b} canEdit={canEdit} onDelete={id => setToDelete(list.find(x => x.id === id)!)} />
-        ))}
-      </ul>
-      {canEdit && (
+    <div className="flex flex-col gap-6 p-6">
+      <h2 className="font-display text-huge font-bold">Birthdays</h2>
+
+      {isLoading ? (
         <div className="flex flex-col gap-3">
-          <h3 className="text-big font-bold">Add Birthday</h3>
-          <input className="text-big p-4 border-4 rounded-xl" placeholder="Name"
-            value={name} onChange={e => setName(e.target.value)} aria-label="Name" />
-          <div className="flex gap-3">
-            <input type="number" className="text-big p-4 border-4 rounded-xl w-24" placeholder="Month"
-              value={month} min={1} max={12}
-              onChange={e => setMonth(Number(e.target.value))} aria-label="Month" />
-            <input type="number" className="text-big p-4 border-4 rounded-xl w-24" placeholder="Day"
-              value={day} min={1} max={31}
-              onChange={e => setDay(Number(e.target.value))} aria-label="Day" />
-            <input type="number" className="text-big p-4 border-4 rounded-xl w-28" placeholder="Year (optional)"
-              value={year} min={1900} max={2030}
-              onChange={e => setYear(e.target.value === "" ? "" : Number(e.target.value))} aria-label="Year (optional)" />
-          </div>
-          <Button onClick={add}>Add Birthday</Button>
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-20 w-full rounded-2xl" />
+          ))}
         </div>
+      ) : (list?.length ?? 0) === 0 ? (
+        <EmptyState
+          icon={Cake}
+          title="No birthdays yet"
+          hint={canEdit ? "Add the first birthday below." : "Birthdays will show up here."}
+        />
+      ) : (
+        <motion.ul
+          className="flex flex-col gap-3"
+          variants={staggerContainer}
+          initial={reduced ? false : "hidden"}
+          animate="show"
+        >
+          {list!.map((b) => (
+            <BirthdayRow key={b.id} b={b} canEdit={canEdit} onDelete={setToDelete} />
+          ))}
+        </motion.ul>
       )}
+
+      {canEdit && (
+        <Card className="flex max-w-xl flex-col gap-3 p-5">
+          <h3 className="font-display text-big font-bold">Add a birthday</h3>
+          <Input
+            placeholder="Name"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            aria-label="Name"
+          />
+          <div className="flex gap-3">
+            <Select
+              value={String(form.month)}
+              onValueChange={(v) => setForm({ ...form, month: Number(v) })}
+            >
+              <SelectTrigger className="flex-1" aria-label="Month">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MONTHS.map((m, i) => (
+                  <SelectItem key={m} value={String(i + 1)}>
+                    {m}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input
+              type="number"
+              className="w-24"
+              placeholder="Day"
+              value={form.day}
+              min={1}
+              max={31}
+              onChange={(e) => setForm({ ...form, day: Number(e.target.value) })}
+              aria-label="Day"
+            />
+            <Input
+              type="number"
+              className="w-32"
+              placeholder="Year (optional)"
+              value={form.year}
+              min={1900}
+              max={2030}
+              onChange={(e) => setForm({ ...form, year: e.target.value === "" ? "" : Number(e.target.value) })}
+              aria-label="Year (optional)"
+            />
+          </div>
+          <Button onClick={() => form.name.trim() && add.mutate(form)} disabled={add.isPending}>
+            <Plus /> Add birthday
+          </Button>
+        </Card>
+      )}
+
       <ConfirmDialog
         open={!!toDelete}
         title="Remove birthday?"
         body={toDelete?.name}
         confirmLabel="Remove"
-        onConfirm={() => toDelete && remove(toDelete.id)}
+        onConfirm={() => toDelete && remove.mutate(toDelete)}
         onCancel={() => setToDelete(null)}
       />
     </div>

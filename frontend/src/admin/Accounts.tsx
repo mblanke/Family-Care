@@ -1,8 +1,26 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { motion } from "framer-motion";
+import { UserPlus, Users } from "lucide-react";
 import { api } from "../api/client";
 import type { Person } from "../lib/people";
-import { Button } from "../components/Button";
-import { ErrorBanner } from "../components/ErrorBanner";
+import { keys, useApiMutation } from "@/api/hooks";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { EmptyState } from "@/components/EmptyState";
+import { PersonBadge } from "../components/PersonBadge";
+import { staggerContainer, fadeUpItem } from "@/lib/motion";
 
 interface Acct {
   id: number;
@@ -13,94 +31,163 @@ interface Acct {
   is_active: boolean;
 }
 
+const ROLE_LABEL: Record<string, string> = {
+  family: "Family",
+  parent: "Parent",
+  admin: "Admin",
+};
+
+const EMPTY_FORM = {
+  username: "",
+  password: "",
+  display_name: "",
+  role: "family",
+  person_id: "",
+};
+
 export function Accounts() {
-  const [accts, setAccts] = useState<Acct[]>([]);
-  const [people, setPeople] = useState<Person[]>([]);
-  const [form, setForm] = useState({
-    username: "",
-    password: "",
-    display_name: "",
-    role: "family",
-    person_id: "",
+  const [form, setForm] = useState(EMPTY_FORM);
+
+  const { data: accts, isLoading } = useQuery({
+    queryKey: keys.accounts,
+    queryFn: () => api.get<Acct[]>("/api/accounts"),
   });
-  const [error, setError] = useState<string | null>(null);
+  const { data: people } = useQuery({
+    queryKey: keys.people,
+    queryFn: () => api.get<Person[]>("/api/people"),
+  });
 
-  async function load() {
-    setAccts(await api.get<Acct[]>("/api/accounts").catch(() => []));
-    setPeople(await api.get<Person[]>("/api/people").catch(() => []));
-  }
+  const peopleMap = new Map((people ?? []).map((p) => [p.id, p]));
 
-  useEffect(() => { void load(); }, []);
-
-  async function create() {
-    try {
-      await api.post("/api/accounts", {
-        ...form,
-        person_id: form.role === "parent" && form.person_id ? Number(form.person_id) : null,
-      });
-      setForm({ username: "", password: "", display_name: "", role: "family", person_id: "" });
-      await load();
-    } catch {
-      setError("Couldn't create account — please try again.");
-    }
-  }
+  const create = useApiMutation(
+    (f: typeof EMPTY_FORM) =>
+      api.post("/api/accounts", {
+        ...f,
+        person_id: f.role === "parent" && f.person_id ? Number(f.person_id) : null,
+      }),
+    {
+      success: "Account created",
+      invalidate: [keys.accounts],
+      onDone: () => setForm(EMPTY_FORM),
+    },
+  );
 
   return (
-    <div className="p-6 flex flex-col gap-4">
-      {error && <ErrorBanner message={error} onDone={() => setError(null)} />}
-      <h2 className="text-huge font-bold">Accounts</h2>
-      <div className="border-4 rounded-2xl p-4 flex flex-col gap-3 max-w-xl">
-        <input
-          className="text-big p-3 border-4 rounded-xl"
-          placeholder="Username"
-          value={form.username}
-          onChange={e => setForm({ ...form, username: e.target.value })}
-        />
-        <input
-          className="text-big p-3 border-4 rounded-xl"
-          placeholder="Display name"
-          value={form.display_name}
-          onChange={e => setForm({ ...form, display_name: e.target.value })}
-        />
-        <input
-          type="password"
-          className="text-big p-3 border-4 rounded-xl"
-          placeholder="Password"
-          value={form.password}
-          onChange={e => setForm({ ...form, password: e.target.value })}
-        />
-        <select
-          className="text-big p-3 border-4 rounded-xl"
-          value={form.role}
-          onChange={e => setForm({ ...form, role: e.target.value })}
-        >
-          <option value="family">Family</option>
-          <option value="parent">Parent</option>
-          <option value="admin">Admin</option>
-        </select>
-        {form.role === "parent" && (
-          <select
-            className="text-big p-3 border-4 rounded-xl"
-            value={form.person_id}
-            onChange={e => setForm({ ...form, person_id: e.target.value })}
+    <div className="flex flex-col gap-6 p-6">
+      <h2 className="font-display text-huge font-bold">Accounts</h2>
+
+      <Card className="flex max-w-xl flex-col gap-3 p-5">
+        <h3 className="font-display text-big font-bold">Create an account</h3>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="account-username">Username</Label>
+          <Input
+            id="account-username"
+            placeholder="Username"
+            value={form.username}
+            onChange={(e) => setForm({ ...form, username: e.target.value })}
+            aria-label="Username"
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="account-display-name">Display name</Label>
+          <Input
+            id="account-display-name"
+            placeholder="Display name"
+            value={form.display_name}
+            onChange={(e) => setForm({ ...form, display_name: e.target.value })}
+            aria-label="Display name"
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="account-password">Password</Label>
+          <Input
+            id="account-password"
+            type="password"
+            placeholder="Password"
+            value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+            aria-label="Password"
+          />
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label>Role</Label>
+          <Select
+            value={form.role}
+            onValueChange={(v) => setForm({ ...form, role: v, person_id: v === "parent" ? form.person_id : "" })}
           >
-            <option value="">Link to…</option>
-            {people.map(p => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
+            <SelectTrigger aria-label="Role">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(ROLE_LABEL).map(([k, label]) => (
+                <SelectItem key={k} value={k}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        {form.role === "parent" && (
+          <div className="flex flex-col gap-2">
+            <Label>Linked person</Label>
+            <Select value={form.person_id} onValueChange={(v) => setForm({ ...form, person_id: v })}>
+              <SelectTrigger aria-label="Linked person">
+                <SelectValue placeholder="Link to…" />
+              </SelectTrigger>
+              <SelectContent>
+                {(people ?? []).map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         )}
-        <Button onClick={create} icon={<span aria-hidden>＋</span>}>
-          Create account
+
+        <Button
+          onClick={() => form.username && create.mutate(form)}
+          disabled={create.isPending}
+        >
+          <UserPlus /> Create account
         </Button>
-      </div>
-      <ul className="flex flex-col gap-2">
-        {accts.map(a => (
-          <li key={a.id} className="text-big border-4 rounded-xl p-3">
-            {a.display_name} — {a.role}{a.is_active ? "" : " (inactive)"}
-          </li>
-        ))}
-      </ul>
+      </Card>
+
+      {isLoading ? (
+        <div className="flex flex-col gap-3">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-20 w-full rounded-2xl" />
+          ))}
+        </div>
+      ) : !accts || accts.length === 0 ? (
+        <EmptyState icon={Users} title="No accounts yet" hint="Create the first account above." />
+      ) : (
+        <motion.ul
+          variants={staggerContainer}
+          initial="hidden"
+          animate="show"
+          className="flex flex-col gap-3"
+        >
+          {accts.map((a) => {
+            const person = a.person_id != null ? peopleMap.get(a.person_id) : undefined;
+            return (
+              <motion.li key={a.id} variants={fadeUpItem}>
+                <Card className="flex flex-wrap items-center gap-3 p-4">
+                  <span className="flex-1 text-big font-bold">{a.display_name}</span>
+                  {person && <PersonBadge person={person} />}
+                  <Badge variant="outline">{ROLE_LABEL[a.role] ?? a.role}</Badge>
+                  {!a.is_active && <Badge variant="secondary">Inactive</Badge>}
+                </Card>
+              </motion.li>
+            );
+          })}
+        </motion.ul>
+      )}
     </div>
   );
 }

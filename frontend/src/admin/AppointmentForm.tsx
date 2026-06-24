@@ -1,14 +1,20 @@
 // AppointmentForm.tsx — create/edit an appointment (admin + family)
 import { useState } from "react";
+import { Car, Repeat, Save } from "lucide-react";
 import { api } from "../api/client";
+import { useApiMutation, keys } from "@/api/hooks";
 import type { PersonApi } from "../api/types";
 import { PersonBadge } from "../components/PersonBadge";
-import { Button } from "../components/Button";
-import { ErrorBanner } from "../components/ErrorBanner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 
 interface Props {
   people: PersonApi[];
-  apptId?: number;              // present when editing
+  apptId?: number;
   initial?: Partial<FormState>;
   onSaved: () => void;
   onCancel: () => void;
@@ -16,142 +22,121 @@ interface Props {
 
 interface FormState {
   title: string;
-  date: string;        // YYYY-MM-DD
-  startTime: string;   // HH:MM
-  endTime: string;     // HH:MM or ""
+  date: string;
+  startTime: string;
+  endTime: string;
   location: string;
-  personMode: "both" | number;  // "both" = for_both, number = person_id
+  personMode: "both" | number;
   needsRide: boolean;
   monthly: boolean;
   notes: string;
 }
 
-// Hoisted helpers — NOT inside AppointmentForm render body
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="flex items-center gap-4 min-h-touch cursor-pointer">
-      <input type="checkbox" className="w-8 h-8" checked={checked} onChange={e => onChange(e.target.checked)} />
-      <span className="text-big">{label}</span>
-    </label>
-  );
-}
-
-function buildBody(f: FormState): {
-  title: string;
-  start: string;
-  end: string | null;
-  location: string | null;
-  person_id: number | null;
-  for_both: boolean;
-  needs_ride: boolean;
-  notes: string | null;
-  recurrence: "none" | "monthly";
-  recur_day: number | null;
-} {
-  const start = `${f.date}T${f.startTime}:00`;
-  const end = f.endTime ? `${f.date}T${f.endTime}:00` : null;
+function buildBody(f: FormState) {
   const forBoth = f.personMode === "both";
-  const personId = forBoth ? null : (typeof f.personMode === "number" ? f.personMode : null);
   return {
     title: f.title,
-    start,
-    end,
+    start: `${f.date}T${f.startTime}:00`,
+    end: f.endTime ? `${f.date}T${f.endTime}:00` : null,
     location: f.location || null,
-    person_id: personId,
+    person_id: forBoth ? null : typeof f.personMode === "number" ? f.personMode : null,
     for_both: forBoth,
     needs_ride: f.needsRide,
     notes: f.notes || null,
-    recurrence: f.monthly ? "monthly" : "none",
+    recurrence: f.monthly ? ("monthly" as const) : ("none" as const),
     recur_day: f.monthly ? parseInt(f.date.slice(8, 10), 10) : null,
   };
 }
 
 const EMPTY: FormState = {
-  title: "", date: "", startTime: "", endTime: "",
-  location: "", personMode: "both", needsRide: false, monthly: false, notes: "",
+  title: "",
+  date: "",
+  startTime: "",
+  endTime: "",
+  location: "",
+  personMode: "both",
+  needsRide: false,
+  monthly: false,
+  notes: "",
 };
 
 export function AppointmentForm({ people, apptId, initial, onSaved, onCancel }: Props) {
   const [f, setF] = useState<FormState>({ ...EMPTY, ...initial });
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF((prev) => ({ ...prev, [k]: v }));
 
-  function set<K extends keyof FormState>(k: K, v: FormState[K]): void {
-    setF(prev => ({ ...prev, [k]: v }));
-  }
-
-  async function save(): Promise<void> {
-    if (!f.title.trim() || !f.date || !f.startTime) return;
-    setSaving(true);
-    try {
+  const save = useApiMutation(
+    () => {
       const body = buildBody(f);
-      if (apptId) {
-        await api.put(`/api/appointments/${apptId}`, body);
-      } else {
-        await api.post("/api/appointments", body);
-      }
-      onSaved();
-    } catch {
-      setError("Couldn't save appointment — please try again.");
-    } finally {
-      setSaving(false);
-    }
+      return apptId ? api.put(`/api/appointments/${apptId}`, body) : api.post("/api/appointments", body);
+    },
+    { success: apptId ? "Appointment updated" : "Appointment saved", invalidate: [keys.week, keys.today], onDone: onSaved },
+  );
+
+  function submit() {
+    if (!f.title.trim() || !f.date || !f.startTime) return;
+    save.mutate();
   }
 
   return (
-    <div className="flex flex-col gap-4 border-4 rounded-2xl p-6">
-      {error && <ErrorBanner message={error} onDone={() => setError(null)} />}
-      <h3 className="text-big font-bold">{apptId ? "Edit Appointment" : "New Appointment"}</h3>
+    <Card className="flex flex-col gap-4 p-6">
+      <h3 className="font-display text-big font-bold">{apptId ? "Edit appointment" : "New appointment"}</h3>
 
-      <input className="text-big p-4 border-4 rounded-xl" placeholder="Title"
-        value={f.title} onChange={e => set("title", e.target.value)} aria-label="Title" />
-
-      <input type="date" className="text-big p-4 border-4 rounded-xl"
-        value={f.date} onChange={e => set("date", e.target.value)} aria-label="Date" />
-
+      <Input placeholder="Title" value={f.title} onChange={(e) => set("title", e.target.value)} aria-label="Title" />
+      <Input type="date" value={f.date} onChange={(e) => set("date", e.target.value)} aria-label="Date" />
       <div className="flex gap-3">
-        <input type="time" className="text-big p-4 border-4 rounded-xl flex-1"
-          value={f.startTime} onChange={e => set("startTime", e.target.value)} aria-label="Start time" />
-        <input type="time" className="text-big p-4 border-4 rounded-xl flex-1"
-          value={f.endTime} onChange={e => set("endTime", e.target.value)} aria-label="End time" />
+        <Input type="time" className="flex-1" value={f.startTime} onChange={(e) => set("startTime", e.target.value)} aria-label="Start time" />
+        <Input type="time" className="flex-1" value={f.endTime} onChange={(e) => set("endTime", e.target.value)} aria-label="End time" />
       </div>
+      <Input placeholder="Location (optional)" value={f.location} onChange={(e) => set("location", e.target.value)} aria-label="Location" />
 
-      <input className="text-big p-4 border-4 rounded-xl" placeholder="Location (optional)"
-        value={f.location} onChange={e => set("location", e.target.value)} aria-label="Location" />
-
-      {/* Person chips — PersonBadge uses person colors (correct usage) */}
-      <div className="flex gap-3 flex-wrap">
+      {/* Who is this for — person chips use the identity colors (color + name) */}
+      <div className="flex flex-wrap gap-3">
         <button
           onClick={() => set("personMode", "both")}
-          className={`min-h-touch px-5 text-base font-bold rounded-2xl border-4
-            ${f.personMode === "both" ? "bg-brand text-paper border-brand" : ""}`}
           aria-pressed={f.personMode === "both"}
+          className={cn(
+            "rounded-2xl border-2 px-5 text-base font-bold transition-colors",
+            f.personMode === "both" ? "border-primary bg-primary text-primary-foreground" : "border-border",
+          )}
         >
           Both
         </button>
-        {people.map(p => (
+        {people.map((p) => (
           <button
             key={p.id}
             onClick={() => set("personMode", p.id)}
             aria-pressed={f.personMode === p.id}
-            className={`min-h-touch rounded-2xl border-4
-              ${f.personMode === p.id ? "opacity-100 ring-4 ring-brand" : "opacity-60"}`}
+            className={cn(
+              "rounded-2xl p-1 transition",
+              f.personMode === p.id ? "ring-2 ring-primary ring-offset-2" : "opacity-60 hover:opacity-100",
+            )}
           >
             <PersonBadge person={p} />
           </button>
         ))}
       </div>
 
-      <Toggle label="🚗 Needs a ride" checked={f.needsRide} onChange={v => set("needsRide", v)} />
-      <Toggle label="🔁 Repeat monthly" checked={f.monthly} onChange={v => set("monthly", v)} />
+      <Label className="flex items-center gap-4 text-big">
+        <Switch checked={f.needsRide} onCheckedChange={(v) => set("needsRide", v)} aria-label="Needs a ride" />
+        <span className="inline-flex items-center gap-2">
+          <Car className="h-6 w-6" /> Needs a ride
+        </span>
+      </Label>
+      <Label className="flex items-center gap-4 text-big">
+        <Switch checked={f.monthly} onCheckedChange={(v) => set("monthly", v)} aria-label="Repeat monthly" />
+        <span className="inline-flex items-center gap-2">
+          <Repeat className="h-6 w-6" /> Repeat monthly
+        </span>
+      </Label>
 
-      <div className="flex gap-4">
-        <Button onClick={save} disabled={saving}>
-          {saving ? "Saving…" : apptId ? "Update" : "Save"}
+      <div className="flex gap-touch">
+        <Button onClick={submit} disabled={save.isPending}>
+          <Save /> {save.isPending ? "Saving…" : apptId ? "Update" : "Save"}
         </Button>
-        <button onClick={onCancel}
-          className="min-h-touch px-5 text-big border-4 rounded-2xl">Cancel</button>
+        <Button variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
       </div>
-    </div>
+    </Card>
   );
 }

@@ -1,7 +1,16 @@
 // MonthView.tsx — admin month overview of all appointments in a calendar grid
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { motion } from "framer-motion";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
+import { usePeopleMap } from "@/api/hooks";
 import type { Occurrence } from "../api/types";
+import type { Person } from "../lib/people";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { staggerContainer, fadeUpItem, usePrefersReducedMotion } from "@/lib/motion";
 
 function getMonthBounds(year: number, month: number): { start: string; end: string } {
   const end = new Date(year, month + 1, 0);
@@ -15,18 +24,57 @@ function isoDate(iso: string): string {
   return iso.slice(0, 10);
 }
 
-// Hoisted cell helper
-function DayCell({ dayNum, appts }: { dayNum: number; appts: Occurrence[] }) {
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+// One day in the grid. Today is ringed; each chip is tinted with the person's
+// color (color + the title text together, never color alone).
+function DayCell({
+  dayNum,
+  appts,
+  isToday,
+  peopleMap,
+}: {
+  dayNum: number;
+  appts: Occurrence[];
+  isToday: boolean;
+  peopleMap: Map<number, Person>;
+}) {
   return (
-    <div className="border rounded-lg p-2 min-h-[80px] flex flex-col gap-1">
-      <span className="text-base font-bold">{dayNum}</span>
-      {appts.map(a => (
-        <div key={`${a.appointment_id}-${a.start}`}
-             className="text-sm bg-brand text-paper rounded px-1 truncate">
-          {a.title}
-        </div>
-      ))}
-    </div>
+    <Card
+      className={`flex min-h-[120px] flex-col gap-2 p-3 ${
+        isToday ? "ring-2 ring-primary" : ""
+      }`}
+    >
+      <span
+        className={`text-base font-bold ${
+          isToday
+            ? "grid h-8 w-8 place-content-center rounded-full bg-primary text-primary-foreground"
+            : "text-muted-foreground"
+        }`}
+      >
+        {dayNum}
+      </span>
+      <div className="flex flex-col gap-1.5">
+        {appts.map((a) => {
+          const person = a.person_id != null ? peopleMap.get(a.person_id) : undefined;
+          const color = person?.color;
+          return (
+            <div
+              key={`${a.appointment_id}-${a.start}`}
+              className="truncate rounded-xl border-2 px-2 py-1 text-base font-semibold"
+              style={
+                color
+                  ? { borderColor: color, background: `${color}1f` }
+                  : { borderColor: "hsl(var(--border))", background: "hsl(var(--accent))" }
+              }
+              title={a.title}
+            >
+              {a.title}
+            </div>
+          );
+        })}
+      </div>
+    </Card>
   );
 }
 
@@ -34,54 +82,93 @@ export function MonthView() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth()); // 0-indexed
-  const [appts, setAppts] = useState<Occurrence[]>([]);
+  const reduced = usePrefersReducedMotion();
 
-  function load(y: number, m: number): void {
-    const { start, end } = getMonthBounds(y, m);
-    api.get<Occurrence[]>(`/api/appointments?start=${start}&end=${end}`)
-      .then(setAppts).catch(console.error);
-  }
+  const { map: peopleMap } = usePeopleMap();
 
-  useEffect(() => { load(year, month); }, [year, month]);
+  const { start, end } = getMonthBounds(year, month);
+  const { data: appts = [], isLoading } = useQuery({
+    queryKey: ["appointments", start, end],
+    queryFn: () => api.get<Occurrence[]>(`/api/appointments?start=${start}&end=${end}`),
+  });
 
   function prev(): void {
     const d = new Date(year, month - 1, 1);
-    setYear(d.getFullYear()); setMonth(d.getMonth());
+    setYear(d.getFullYear());
+    setMonth(d.getMonth());
   }
   function next(): void {
     const d = new Date(year, month + 1, 1);
-    setYear(d.getFullYear()); setMonth(d.getMonth());
+    setYear(d.getFullYear());
+    setMonth(d.getMonth());
   }
 
-  const monthName = new Date(year, month, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const monthName = new Date(year, month, 1).toLocaleDateString(undefined, {
+    month: "long",
+    year: "numeric",
+  });
   const firstDay = new Date(year, month, 1).getDay(); // 0=Sun
   const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+    now.getDate(),
+  ).padStart(2, "0")}`;
 
   // Build grid cells: leading blanks + numbered days
-  const cells: Array<{ dayNum: number | null; appts: Occurrence[] }> = [];
-  for (let i = 0; i < firstDay; i++) cells.push({ dayNum: null, appts: [] });
+  const cells: Array<{ dayNum: number | null; iso: string | null; appts: Occurrence[] }> = [];
+  for (let i = 0; i < firstDay; i++) cells.push({ dayNum: null, iso: null, appts: [] });
   for (let d = 1; d <= daysInMonth; d++) {
     const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    cells.push({ dayNum: d, appts: appts.filter(a => isoDate(a.start) === iso) });
+    cells.push({ dayNum: d, iso, appts: appts.filter((a) => isoDate(a.start) === iso) });
   }
 
   return (
-    <div className="p-6 flex flex-col gap-4">
-      <div className="flex items-center gap-4">
-        <button onClick={prev} className="min-h-touch px-5 border-4 rounded-2xl text-big">‹</button>
-        <h2 className="text-huge font-bold flex-1 text-center">{monthName}</h2>
-        <button onClick={next} className="min-h-touch px-5 border-4 rounded-2xl text-big">›</button>
+    <div className="flex flex-col gap-6 p-6">
+      <header className="flex items-center gap-4">
+        <Button variant="outline" size="icon" onClick={prev} aria-label="Previous month">
+          <ChevronLeft />
+        </Button>
+        <h2 className="flex-1 text-center font-display text-big font-bold">{monthName}</h2>
+        <Button variant="outline" size="icon" onClick={next} aria-label="Next month">
+          <ChevronRight />
+        </Button>
+      </header>
+
+      <div className="grid grid-cols-7 gap-2 text-center text-base font-bold text-muted-foreground">
+        {WEEKDAYS.map((d) => (
+          <span key={d}>{d}</span>
+        ))}
       </div>
-      <div className="grid grid-cols-7 gap-1 text-base font-bold text-center mb-1">
-        {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d => <span key={d}>{d}</span>)}
-      </div>
-      <div className="grid grid-cols-7 gap-1">
-        {cells.map((c, i) =>
-          c.dayNum === null
-            ? <div key={`blank-${i}`} className="min-h-[80px]" />
-            : <DayCell key={c.dayNum} dayNum={c.dayNum} appts={c.appts} />
-        )}
-      </div>
+
+      {isLoading ? (
+        <div className="grid grid-cols-7 gap-2">
+          {Array.from({ length: 35 }).map((_, i) => (
+            <Skeleton key={i} className="min-h-[120px] w-full rounded-2xl" />
+          ))}
+        </div>
+      ) : (
+        <motion.div
+          key={`${year}-${month}`}
+          variants={staggerContainer}
+          initial={reduced ? false : "hidden"}
+          animate="show"
+          className="grid grid-cols-7 gap-2"
+        >
+          {cells.map((c, i) =>
+            c.dayNum === null || c.iso === null ? (
+              <div key={`blank-${i}`} className="min-h-[120px]" />
+            ) : (
+              <motion.div key={c.iso} variants={fadeUpItem}>
+                <DayCell
+                  dayNum={c.dayNum}
+                  appts={c.appts}
+                  isToday={c.iso === todayIso}
+                  peopleMap={peopleMap}
+                />
+              </motion.div>
+            ),
+          )}
+        </motion.div>
+      )}
     </div>
   );
 }

@@ -30,7 +30,8 @@ export function useToday() {
 /** Map of person id → person, for tinting cards with the right identity color. */
 export function usePeopleMap() {
   const q = usePeople();
-  const map = new Map((q.data ?? []).map((p) => [p.id, p]));
+  const list = Array.isArray(q.data) ? q.data : [];
+  const map = new Map(list.map((p) => [p.id, p]));
   return { ...q, map };
 }
 
