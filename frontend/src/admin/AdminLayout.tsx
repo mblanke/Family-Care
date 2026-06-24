@@ -1,5 +1,21 @@
-// admin/AdminLayout.tsx — fuller nav; wraps to iPhone width
+// admin/AdminLayout.tsx — dashboard shell with a collapsible left sidebar rail.
+// Icon-only on narrow screens (w-16); labels appear at lg, and a toggle collapses
+// back to icons on wide screens. Replaces the old ragged wrapping top tab row.
 import { useState } from "react";
+import {
+  Home,
+  CalendarDays,
+  ListChecks,
+  ShoppingCart,
+  Cake,
+  Pill,
+  HeartPulse,
+  Users,
+  Phone,
+  PanelLeftClose,
+  PanelLeftOpen,
+  type LucideIcon,
+} from "lucide-react";
 import { Today } from "../screens/Today";
 import { TodoScreen } from "../screens/TodoScreen";
 import { GroceryScreen } from "../screens/GroceryScreen";
@@ -10,30 +26,98 @@ import { BpLog } from "../screens/BpLog";
 import { MonthView } from "./MonthView";
 import { Accounts } from "./Accounts";
 import { Contacts } from "../screens/Contacts";
-type Tab = "today" | "schedule" | "todo" | "grocery" | "birthdays" | "meds" | "bp" | "accounts" | "contacts";
+import { cn } from "@/lib/utils";
+
+type Tab =
+  | "today"
+  | "schedule"
+  | "todo"
+  | "grocery"
+  | "birthdays"
+  | "meds"
+  | "bp"
+  | "accounts"
+  | "contacts";
+
+const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
+  { id: "today", label: "Today", icon: Home },
+  { id: "schedule", label: "Schedule", icon: CalendarDays },
+  { id: "todo", label: "To-do", icon: ListChecks },
+  { id: "grocery", label: "Grocery", icon: ShoppingCart },
+  { id: "birthdays", label: "Birthdays", icon: Cake },
+  { id: "meds", label: "Medications", icon: Pill },
+  { id: "bp", label: "Blood Pressure", icon: HeartPulse },
+  { id: "accounts", label: "Accounts", icon: Users },
+  { id: "contacts", label: "Contacts", icon: Phone },
+];
+
 export function AdminLayout() {
   const [tab, setTab] = useState<Tab>("today");
-  const tabs: [Tab, string][] = [["today","Today"],["schedule","Schedule"],["todo","To-do"],
-    ["grocery","Grocery"],["birthdays","Birthdays"],["meds","Medications"],["bp","Blood Pressure"],
-    ["accounts","Accounts"],["contacts","Contacts"]];
+  const [collapsed, setCollapsed] = useState(false);
+
   return (
-    <div className="flex flex-col gap-4">
-      <nav className="flex flex-wrap gap-touch p-4">
-        {tabs.map(([id, label]) => (
-          <button key={id} onClick={() => setTab(id)}
-            className={`min-h-touch px-5 text-base font-bold rounded-2xl ${tab === id ? "bg-brand text-paper" : "border-4"}`}>
-            {label}</button>
-        ))}
-      </nav>
-      {tab === "today" && <Today />}
-      {tab === "schedule" && <><Schedule canEdit /><MonthView /></>}
-      {tab === "todo" && <TodoScreen />}
-      {tab === "grocery" && <GroceryScreen />}
-      {tab === "birthdays" && <Birthdays canEdit />}
-      {tab === "meds" && <Medications />}
-      {tab === "bp" && <BpLog />}
-      {tab === "accounts" && <Accounts />}
-      {tab === "contacts" && <Contacts />}
+    <div className="flex h-full">
+      <aside
+        className={cn(
+          "flex h-full shrink-0 flex-col gap-1 overflow-y-auto border-r-2 border-border bg-card/60 p-2 transition-[width]",
+          collapsed ? "w-16" : "w-16 lg:w-64",
+        )}
+      >
+        <button
+          onClick={() => setCollapsed((c) => !c)}
+          aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+          aria-expanded={!collapsed}
+          className="mb-1 hidden items-center justify-center rounded-xl text-muted-foreground hover:bg-accent lg:flex"
+        >
+          {collapsed ? <PanelLeftOpen className="h-6 w-6" /> : <PanelLeftClose className="h-6 w-6" />}
+        </button>
+
+        <nav aria-label="Sections" className="flex flex-col gap-1">
+          {TABS.map(({ id, label, icon: Icon }) => {
+            const active = tab === id;
+            const showLabel = !collapsed;
+            return (
+              <button
+                key={id}
+                onClick={() => setTab(id)}
+                aria-current={active ? "page" : undefined}
+                title={collapsed ? label : undefined}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl px-3 font-semibold transition-colors",
+                  collapsed ? "justify-center" : "justify-center lg:justify-start",
+                  active
+                    ? "bg-primary text-primary-foreground shadow-card"
+                    : "text-foreground hover:bg-accent",
+                )}
+              >
+                <Icon className="h-7 w-7 shrink-0" />
+                <span className={cn("truncate text-base", showLabel ? "hidden lg:inline" : "hidden")}>
+                  {label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+
+      <main className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-5xl">
+          {tab === "today" && <Today />}
+          {tab === "schedule" && (
+            <>
+              <Schedule canEdit />
+              <MonthView />
+            </>
+          )}
+          {tab === "todo" && <TodoScreen />}
+          {tab === "grocery" && <GroceryScreen />}
+          {tab === "birthdays" && <Birthdays canEdit />}
+          {tab === "meds" && <Medications />}
+          {tab === "bp" && <BpLog />}
+          {tab === "accounts" && <Accounts />}
+          {tab === "contacts" && <Contacts />}
+        </div>
+      </main>
     </div>
   );
 }
