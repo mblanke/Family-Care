@@ -122,13 +122,13 @@ export function Today({ onOpenNotes }: { onOpenNotes?: () => void } = {}) {
       {(data.new_notes_count ?? 0) > 0 && (
         <motion.div variants={fadeUpItem} initial="hidden" animate="show">
           <Card className="flex items-center gap-4 p-4">
-            <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-highlight/15 text-highlight">
-              <NotebookPen className="h-6 w-6" />
-            </span>
             <button
-              className="text-big font-semibold text-left flex-1"
+              className="flex items-center gap-4 text-big font-semibold text-left flex-1"
               onClick={onOpenNotes}
             >
+              <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-highlight/15 text-highlight">
+                <NotebookPen className="h-6 w-6" aria-hidden="true" />
+              </span>
               {data.new_notes_count} new note{data.new_notes_count === 1 ? "" : "s"}
             </button>
           </Card>
@@ -160,7 +160,10 @@ export function Today({ onOpenNotes }: { onOpenNotes?: () => void } = {}) {
 
 function NextUp({ appt, person, now }: { appt?: Occurrence; person?: Person; now: Date }) {
   const countdown = appt ? formatCountdown(appt.start, now) : null;
-  const isClose = appt ? (new Date(appt.start).getTime() - now.getTime()) <= 60 * 60000 : false;
+  const isClose = appt
+    ? (new Date(appt.start).getTime() - now.getTime() > 0 &&
+       new Date(appt.start).getTime() - now.getTime() <= 60 * 60000)
+    : false;
 
   return (
     <Card className="overflow-hidden p-0">
