@@ -69,3 +69,9 @@ def test_admin_can_delete_any(env):
     env.post("/api/auth/logout"); _login(env, "admin")
     assert env.delete(f"/api/notes/{nid}").status_code == 200
     assert env.delete(f"/api/notes/{nid}").status_code == 404
+
+
+def test_post_note_nonexistent_person_returns_404(env):
+    _login(env, "mom")
+    r = env.post("/api/people/999/notes", json={"body": "Should 404"})
+    assert r.status_code == 404

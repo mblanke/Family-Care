@@ -13,7 +13,7 @@ _admin = require_role("admin")
 def _validate(body: BillIn):
     if body.cadence not in BILL_CADENCES:
         raise HTTPException(422, f"cadence must be one of: {', '.join(BILL_CADENCES)}")
-    if body.cadence == "annual" and not body.month:
+    if body.cadence == "annual" and body.month is None:
         raise HTTPException(422, "annual bills need a month")
 
 

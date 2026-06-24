@@ -35,7 +35,9 @@ def list_for_person(db: Session, person_id: int) -> list[dict]:
 def create(db: Session, *, person_id: int, author_id: int, body: str) -> dict:
     n = Note(person_id=person_id, author_user_id=author_id, body=_clean_body(body))
     db.add(n); db.commit(); db.refresh(n)
-    return _to_dict(n, db.get(User, author_id).display_name)
+    user = db.get(User, author_id)
+    author_name = user.display_name if user else "Unknown"
+    return _to_dict(n, author_name)
 
 
 def delete(db: Session, *, note_id: int, requester_id: int, requester_role: str) -> str:

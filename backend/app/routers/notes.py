@@ -4,7 +4,7 @@ from app.db import get_db
 from app.deps import current_user
 from app.models.user import User
 from app.schemas.note import NoteIn, NoteOut
-from app.services import notes as svc
+from app.services import notes as svc, people
 
 router = APIRouter(prefix="/api", tags=["notes"])
 
@@ -16,6 +16,8 @@ def list_notes(pid: int, db: Session = Depends(get_db), _: User = Depends(curren
 
 @router.post("/people/{pid}/notes", response_model=NoteOut)
 def add_note(pid: int, body: NoteIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    if people.get_person(db, pid) is None:
+        raise HTTPException(404, "Person not found")
     try:
         return svc.create(db, person_id=pid, author_id=user.id, body=body.body)
     except svc.NoteError as e:

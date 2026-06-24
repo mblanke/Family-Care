@@ -53,3 +53,9 @@ def test_bad_cadence_422_and_parent_forbidden(env):
     assert env.put("/api/people/1/med-pickup", json={"cadence": "daily", "next_pickup": "2026-06-24"}).status_code == 422
     env.post("/api/auth/logout"); _login(env, "mom")
     assert env.put("/api/people/1/med-pickup", json={"cadence": "weekly", "next_pickup": "2026-06-24"}).status_code == 403
+
+
+def test_put_med_pickup_nonexistent_person_returns_404(env):
+    _login(env, "admin")
+    r = env.put("/api/people/999/med-pickup", json={"cadence": "weekly", "next_pickup": "2026-06-24"})
+    assert r.status_code == 404
