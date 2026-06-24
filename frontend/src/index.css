@@ -2,8 +2,95 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { font-size: 16px; }
-/* Large-mode: one-tap toggle adds .text-large to <html>, bumping the rem scale */
-html.text-large { font-size: 22.5px; }
-body { @apply bg-paper text-ink text-base; margin: 0; }
-button { min-width: theme('minWidth.touch'); min-height: theme('minHeight.touch'); }
+@layer base {
+  :root {
+    /* ---- Bright Care palette (shadcn HSL token convention) ---- */
+    --background: 40 33% 97%; /* warm off-white canvas */
+    --foreground: 215 19% 11%; /* near-black ink, AA on white */
+
+    --card: 0 0% 100%; /* pure-white surfaces */
+    --card-foreground: 215 19% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 19% 11%;
+
+    --primary: 193 84% 30%; /* confident teal (brand/action) — AA white text */
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 40 24% 93%; /* soft warm neutral for secondary buttons */
+    --secondary-foreground: 215 19% 14%;
+
+    --muted: 40 24% 93%;
+    --muted-foreground: 215 12% 38%; /* readable gray, AA on white & muted */
+
+    --accent: 40 24% 91%; /* subtle hover surface (shadcn ghost/hover) */
+    --accent-foreground: 215 19% 14%;
+
+    --highlight: 22 92% 52%; /* warm amber/coral — sparing highlights */
+    --highlight-foreground: 0 0% 100%;
+
+    --confirm: 142 64% 30%; /* success green (icon + text, never alone) */
+    --confirm-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 42%; /* clear danger red */
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 40 16% 86%; /* soft warm border */
+    --input: 40 16% 84%;
+    --ring: 193 88% 38%; /* visible focus ring (brand-tinted) */
+
+    /* Person identity tokens (always paired with the name) */
+    --dad: 216 88% 52%;
+    --mom: 265 90% 70%;
+
+    --radius: 1rem; /* friendly, rounded 2026 shape */
+  }
+
+  /* Base font size; the one-tap toggle adds .text-large to <html> to bump the
+     whole rem scale (all sizes, touch targets, and spacing scale with it). */
+  :root {
+    font-size: 16px;
+  }
+  html.text-large {
+    font-size: 22.5px;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans text-base antialiased;
+    margin: 0;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+  }
+
+  /* Every button stays at least a 60px touch target. */
+  button {
+    min-width: theme("minWidth.touch");
+    min-height: theme("minHeight.touch");
+  }
+
+  /* Visible, branded keyboard focus everywhere. */
+  :focus-visible {
+    outline: 3px solid hsl(var(--ring));
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  /* Honor reduced-motion at the platform level as a safety net. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
