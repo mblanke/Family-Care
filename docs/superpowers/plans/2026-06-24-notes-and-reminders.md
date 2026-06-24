@@ -1,53 +1,48 @@
-# Per-person Notes + Today Reminders Implementation Plan
+# Notes + Recurring Reminders + Real Data — Implementation Plan (v2)
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task (fresh subagent per task, review between). Steps use checkbox (`- [ ]`) syntax.
 
-**Goal:** Add per-person Notes (a flat note wall per Mom/Dad, posted by anyone, deletable by author-or-admin, also exposed over MCP) and in-app Today reminders (client-side appointment countdown + a server-driven passive time-of-day med banner + a "new notes" nudge).
+**Goal:** Add per-person **Notes** (+ MCP), **Bills** (recurring due dates), **Med pack pickup** (per-person cadence), and a unified **Today reminders** surface (appointment countdown + notes/bills/pickup nudges); then **replace all sample data with the family's real data**.
 
-**Architecture:** Backend follows the existing model → schema → service → router → migration chain, with the service layer shared by REST and MCP. Notes are a new `notes` table keyed by `person_id` (subject) and `author_user_id` (author). Reminders add a `today_reminders()` helper merged into the `/today` response (no signature change to `today_rollup`, so the MCP `get_today` tool is untouched). The frontend adds a `Notes` screen (reusing `usePersonPicker`), a `Notes` tab on both role shells, and enriches `Today`.
+**Architecture:** Backend follows the existing model → service → migration → schema → router chain; the service layer is shared with MCP. All three recurring reminders share one shape (recurring date + due-soon window + acknowledge-rolls-forward). Frontend adds Notes + Bills screens, a pickup card on the admin Medications screen, and enriches Today. Reminders are merged into `/today` via a `today_reminders()` helper (so `today_rollup` and the MCP `get_today` tool are unchanged).
 
-**Tech Stack:** FastAPI + SQLAlchemy 2.0 (Mapped/mapped_column) + Alembic + Pydantic v2; FastMCP for MCP; React + TanStack Query + Tailwind/shadcn + framer-motion + Vitest; pytest.
+**Tech Stack:** FastAPI · SQLAlchemy 2.0 (Mapped/mapped_column) · Alembic · Pydantic v2 · FastMCP · React + TanStack Query + Tailwind/shadcn + framer-motion · Vitest · pytest.
 
 ## Global Constraints
 
-- **Shared service layer** — REST routers and MCP tools both call `app/services/*`; never duplicate logic.
-- **ORM-level defaults, no `server_default`** — project-wide convention (matches Contacts/Medication).
-- **Timestamps** — store naive-UTC via `datetime.now(UTC).replace(tzinfo=None)` (the `_now` pattern).
-- **App timezone** — slot/“today” computed from `get_settings().app_timezone` (default `America/Toronto`). Notes "recent" cutoff uses UTC (matches stored `created_at`).
-- **Clinical boundary** — meds stay read-only regimen data; the med banner writes nothing, does no dose math, only lists name+dose for the current slot.
-- **a11y / Bright Care** — 60px touch targets, font-scale safe; person color always paired with the name (`PersonBadge`); urgency never by color alone (always with countdown text); use `EmptyState`/`Skeleton`/`useApiMutation` (which toasts errors) like mature screens.
-- **Med slot boundaries** — morning `hour < 12`, noon `12–15`, evening `16–19`, bedtime `>= 20`.
-- **Note validation** — body trimmed; non-empty; max **2000** chars; enforced in the service so REST and MCP share it.
-- **Test bar** — keep backend, `mcpserver`, and frontend suites green, 0 warnings. Backend tests run from `backend/`; MCP tests from repo root with `PYTHONPATH=backend`.
+- **Shared service layer** — routers + MCP call `app/services/*`; never duplicate logic.
+- **ORM-level defaults, no `server_default`** (project convention).
+- **Naive-UTC timestamps** via `datetime.now(UTC).replace(tzinfo=None)`.
+- **App timezone** from `get_settings().app_timezone` (default `America/Toronto`, confirmed = atlas TZ). "Now/today" is naive-local; the notes 24h cutoff uses UTC.
+- **Clinical boundary** — no dose math, no regimen transcription; meds enter only via the scan flow. The pickup reminder tracks only a date + cadence.
+- **a11y / Bright Care** — 60px targets, font-scale safe; person color always paired with the name; urgency never color-alone; `EmptyState`/`Skeleton`/`useApiMutation` (toasts errors) like mature screens.
+- **Note validation** — body trimmed, non-empty, ≤2000 chars; in the service (shared by REST + MCP).
+- **Lead times** — bills due-soon = **7 days**; pickups due-soon = **3 days**.
+- **Test bar** — backend / mcpserver / frontend suites green, 0 warnings.
 
-**Command reference (Windows / git-bash):**
-- Backend service/API tests: `cd backend && .venv/Scripts/python -m pytest tests/<file> -v`
+**Commands (git-bash):**
+- Backend tests: `cd backend && .venv/Scripts/python -m pytest tests/<file> -v`
 - MCP tests: `PYTHONPATH=backend backend/.venv/Scripts/python -m pytest mcpserver/tests/<file> -v`
-- Frontend test: `cd frontend && npm test -- <path>`
-- Frontend build: `cd frontend && npm run build`
+- Migration smoke: `cd backend && DATABASE_URL="sqlite+pysqlite:///./_m.db" .venv/Scripts/python -m alembic upgrade head && rm -f _m.db`
+- Frontend test: `cd frontend && npm test -- <path>` · Build: `cd frontend && npm run build` · Typecheck: `cd frontend && npx tsc --noEmit`
+
+**Migration chain (this plan adds three, in order):** `636c8194274e` (current head) → `a1b2c3d4e5f6` notes → `b2c3d4e5f6a1` bills → `c3d4e5f6a1b2` med_pickups.
 
 ---
 
-## Task 1: Note model + notes service
+## Task 1: Notes backend (model + service + migration)
 
-**Files:**
-- Create: `backend/app/models/note.py`
-- Create: `backend/app/services/notes.py`
-- Test: `backend/tests/test_notes_service.py`
-- Modify: `backend/app/models/__init__.py` (register the new model for metadata)
+**Files:** Create `backend/app/models/note.py`, `backend/app/services/notes.py`, `backend/migrations/versions/a1b2c3d4e5f6_notes_table.py`; Modify `backend/app/models/__init__.py`; Test `backend/tests/test_notes_service.py`.
 
-**Interfaces:**
-- Produces:
-  - `app.models.note.Note` (table `notes`), `app.models.note.MAX_NOTE_LEN = 2000`
-  - `notes.NoteError(ValueError)`
-  - `notes.list_for_person(db, person_id: int) -> list[dict]` — dict keys: `id, person_id, author_user_id, author_name, body, created_at`; newest-first
-  - `notes.create(db, *, person_id: int, author_id: int, body: str) -> dict` (same dict shape); raises `NoteError`
-  - `notes.delete(db, *, note_id: int, requester_id: int, requester_role: str) -> str` — returns `"deleted" | "not_found" | "forbidden"`
-  - `notes.count_recent(db, *, since: datetime) -> int`
+**Interfaces — Produces:**
+- `Note` (table `notes`), `MAX_NOTE_LEN = 2000`, `note._now()`
+- `notes.NoteError(ValueError)`
+- `notes.list_for_person(db, person_id) -> list[dict]` keys `id, person_id, author_user_id, author_name, body, created_at`; newest-first
+- `notes.create(db, *, person_id, author_id, body) -> dict`
+- `notes.delete(db, *, note_id, requester_id, requester_role) -> "deleted"|"not_found"|"forbidden"`
+- `notes.count_recent(db, *, since: datetime) -> int`
 
-- [ ] **Step 1: Write the failing service tests**
-
-Create `backend/tests/test_notes_service.py`:
+- [ ] **Step 1 — failing tests** `backend/tests/test_notes_service.py`:
 
 ```python
 from datetime import datetime, timedelta, UTC
@@ -68,14 +63,12 @@ def test_create_and_list_newest_first(db):
     notes.create(db, person_id=p.id, author_id=parent.id, body="Second")
     rows = notes.list_for_person(db, p.id)
     assert [r["body"] for r in rows] == ["Second", "First"]
-    assert rows[0]["author_name"] == "Mom"          # resolved author display name
-    assert rows[0]["person_id"] == p.id
+    assert rows[0]["author_name"] == "Mom"
 
 
 def test_create_trims_and_rejects_empty(db):
     p, admin, _ = _seed(db)
-    out = notes.create(db, person_id=p.id, author_id=admin.id, body="  hi  ")
-    assert out["body"] == "hi"                        # trimmed
+    assert notes.create(db, person_id=p.id, author_id=admin.id, body="  hi  ")["body"] == "hi"
     with pytest.raises(notes.NoteError):
         notes.create(db, person_id=p.id, author_id=admin.id, body="   ")
 
@@ -104,20 +97,15 @@ def test_admin_can_delete_anyones(db):
 def test_count_recent(db):
     p, admin, _ = _seed(db)
     notes.create(db, person_id=p.id, author_id=admin.id, body="new")
-    cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=24)
-    assert notes.count_recent(db, since=cutoff) == 1
+    past = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=24)
     future = datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1)
+    assert notes.count_recent(db, since=past) == 1
     assert notes.count_recent(db, since=future) == 0
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [ ] **Step 2** — Run, expect FAIL (no module). `cd backend && .venv/Scripts/python -m pytest tests/test_notes_service.py -v`
 
-Run: `cd backend && .venv/Scripts/python -m pytest tests/test_notes_service.py -v`
-Expected: FAIL — `ModuleNotFoundError: No module named 'app.models.note'` / `app.services.notes`.
-
-- [ ] **Step 3: Create the model**
-
-Create `backend/app/models/note.py`:
+- [ ] **Step 3** — `backend/app/models/note.py`:
 
 ```python
 from datetime import datetime, UTC
@@ -141,19 +129,9 @@ class Note(Base):
     created_at: Mapped[datetime] = mapped_column(default=_now, nullable=False)
 ```
 
-- [ ] **Step 4: Register the model**
+- [ ] **Step 4** — In `backend/app/models/__init__.py` add (matching the file's existing style): `from app.models.note import Note  # noqa: F401`.
 
-In `backend/app/models/__init__.py`, add an import so `Base.metadata` sees the table. Match the existing style in that file (a list of `from app.models.X import ...`). Add:
-
-```python
-from app.models.note import Note  # noqa: F401
-```
-
-(If the file imports modules rather than names, add `from app.models import note  # noqa: F401` in the matching style instead.)
-
-- [ ] **Step 5: Create the service**
-
-Create `backend/app/services/notes.py`:
+- [ ] **Step 5** — `backend/app/services/notes.py`:
 
 ```python
 from datetime import datetime
@@ -177,34 +155,23 @@ def _clean_body(body: str) -> str:
 
 
 def _to_dict(n: Note, author_name: str) -> dict:
-    return {
-        "id": n.id,
-        "person_id": n.person_id,
-        "author_user_id": n.author_user_id,
-        "author_name": author_name,
-        "body": n.body,
-        "created_at": n.created_at,
-    }
+    return {"id": n.id, "person_id": n.person_id, "author_user_id": n.author_user_id,
+            "author_name": author_name, "body": n.body, "created_at": n.created_at}
 
 
 def list_for_person(db: Session, person_id: int) -> list[dict]:
     rows = db.execute(
-        select(Note, User.display_name)
-        .join(User, User.id == Note.author_user_id)
+        select(Note, User.display_name).join(User, User.id == Note.author_user_id)
         .where(Note.person_id == person_id)
         .order_by(Note.created_at.desc(), Note.id.desc())
     ).all()
-    return [_to_dict(n, author_name) for n, author_name in rows]
+    return [_to_dict(n, name) for n, name in rows]
 
 
 def create(db: Session, *, person_id: int, author_id: int, body: str) -> dict:
-    clean = _clean_body(body)
-    n = Note(person_id=person_id, author_user_id=author_id, body=clean)
-    db.add(n)
-    db.commit()
-    db.refresh(n)
-    author_name = db.get(User, author_id).display_name
-    return _to_dict(n, author_name)
+    n = Note(person_id=person_id, author_user_id=author_id, body=_clean_body(body))
+    db.add(n); db.commit(); db.refresh(n)
+    return _to_dict(n, db.get(User, author_id).display_name)
 
 
 def delete(db: Session, *, note_id: int, requester_id: int, requester_role: str) -> str:
@@ -213,8 +180,7 @@ def delete(db: Session, *, note_id: int, requester_id: int, requester_role: str)
         return "not_found"
     if requester_role != "admin" and n.author_user_id != requester_id:
         return "forbidden"
-    db.delete(n)
-    db.commit()
+    db.delete(n); db.commit()
     return "deleted"
 
 
@@ -222,50 +188,23 @@ def count_recent(db: Session, *, since: datetime) -> int:
     return db.scalar(select(func.count()).select_from(Note).where(Note.created_at >= since)) or 0
 ```
 
-- [ ] **Step 6: Run the tests to verify they pass**
-
-Run: `cd backend && .venv/Scripts/python -m pytest tests/test_notes_service.py -v`
-Expected: PASS (6 tests).
-
-- [ ] **Step 7: Commit**
-
-```bash
-git add backend/app/models/note.py backend/app/services/notes.py backend/app/models/__init__.py backend/tests/test_notes_service.py
-git commit -m "feat(notes): Note model + validated notes service"
-```
-
----
-
-## Task 2: Alembic migration for the notes table
-
-**Files:**
-- Create: `backend/migrations/versions/a1b2c3d4e5f6_notes_table.py`
-
-**Interfaces:**
-- Consumes: head revision `636c8194274e` (from Task 0 baseline). Produces new head `a1b2c3d4e5f6`.
-
-- [ ] **Step 1: Write the migration**
-
-Create `backend/migrations/versions/a1b2c3d4e5f6_notes_table.py`:
+- [ ] **Step 6** — `backend/migrations/versions/a1b2c3d4e5f6_notes_table.py`:
 
 ```python
 """notes table
 
 Revision ID: a1b2c3d4e5f6
 Revises: 636c8194274e
-Create Date: 2026-06-24 00:00:00.000000
-
+Create Date: 2026-06-24 00:00:00
 """
 from typing import Sequence, Union
-
 from alembic import op
 import sqlalchemy as sa
 
-
 revision: str = "a1b2c3d4e5f6"
 down_revision: Union[str, Sequence[str], None] = "636c8194274e"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+branch_labels = None
+depends_on = None
 
 
 def upgrade() -> None:
@@ -285,139 +224,54 @@ def downgrade() -> None:
     op.drop_table("notes")
 ```
 
-- [ ] **Step 2: Verify the migration chains and applies (throwaway sqlite)**
+- [ ] **Step 7** — Run service tests (PASS) + migration smoke (`...alembic upgrade head` shows `636c8194274e -> a1b2c3d4e5f6`).
 
-Run:
-```bash
-cd backend && DATABASE_URL="sqlite+pysqlite:///./_migcheck.db" .venv/Scripts/python -m alembic upgrade head && DATABASE_URL="sqlite+pysqlite:///./_migcheck.db" .venv/Scripts/python -m alembic downgrade -1 && rm -f _migcheck.db
-```
-Expected: `Running upgrade 636c8194274e -> a1b2c3d4e5f6, notes table` then a clean downgrade, no errors.
-
-- [ ] **Step 3: Confirm single head**
-
-Run: `cd backend && .venv/Scripts/python -m alembic heads`
-Expected: exactly one head — `a1b2c3d4e5f6 (head)`.
-
-- [ ] **Step 4: Commit**
-
-```bash
-git add backend/migrations/versions/a1b2c3d4e5f6_notes_table.py
-git commit -m "feat(notes): alembic migration for notes table"
-```
+- [ ] **Step 8** — Commit: `git add -A && git commit -m "feat(notes): model, validated service, migration"`
 
 ---
 
-## Task 3: Notes schema + router + registration
+## Task 2: Notes schema + router
 
-**Files:**
-- Create: `backend/app/schemas/note.py`
-- Create: `backend/app/routers/notes.py`
-- Modify: `backend/app/main.py` (import + `include_router`)
-- Test: `backend/tests/test_notes_api.py`
+**Files:** Create `backend/app/schemas/note.py`, `backend/app/routers/notes.py`; Modify `backend/app/main.py`; Test `backend/tests/test_notes_api.py`.
 
-**Interfaces:**
-- Consumes: `notes` service (Task 1).
-- Produces REST endpoints:
-  - `GET /api/people/{pid}/notes` → `list[NoteOut]` (any authenticated user)
-  - `POST /api/people/{pid}/notes` body `NoteIn{body}` → `NoteOut` (any authenticated user; author = current user); 422 on invalid body
-  - `DELETE /api/notes/{note_id}` → `{ok: true}`; 403 if not author/admin; 404 if missing
+**Interfaces — Produces:** `GET /api/people/{pid}/notes` (auth) · `POST /api/people/{pid}/notes` (auth, author=user; 422 invalid) · `DELETE /api/notes/{note_id}` (author/admin; 403/404).
 
-- [ ] **Step 1: Write the failing API tests**
-
-Create `backend/tests/test_notes_api.py` (uses the `env`/`_login` TestClient pattern from `test_contacts_api.py`):
+- [ ] **Step 1 — failing API tests** `backend/tests/test_notes_api.py` (use the `env`/`_login` TestClient fixture pattern from `tests/test_contacts_api.py`; seed users admin/mom/dad (parent) and a person "Mom"):
 
 ```python
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
-from app.db import Base, get_db
-from app.main import app as _app
-from app.services import auth, people
-import app.models  # noqa: F401
-
-
-@pytest.fixture()
-def env():
-    engine = create_engine(
-        "sqlite+pysqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    Base.metadata.create_all(engine)
-    TS = sessionmaker(bind=engine)
-    db = TS()
-    auth.create_user(db, username="admin", password="pw", display_name="Admin", role="admin")
-    auth.create_user(db, username="mom", password="pw", display_name="Mom", role="parent")
-    auth.create_user(db, username="dad", password="pw", display_name="Dad", role="parent")
-    people.create_person(db, name="Mom", slug="mom", color="#a855f7")
-    db.close()
-
-    def override():
-        s = TS()
-        try:
-            yield s
-        finally:
-            s.close()
-
-    _app.dependency_overrides[get_db] = override
-    yield TestClient(_app)
-    _app.dependency_overrides.clear()
-
-
-def _login(c, u):
-    c.post("/api/auth/login", json={"username": u, "password": "pw"})
-
-
 def test_parent_can_post_and_list(env):
     _login(env, "mom")
     r = env.post("/api/people/1/notes", json={"body": "Picked up groceries"})
-    assert r.status_code == 200
-    assert r.json()["author_name"] == "Mom"
-    got = env.get("/api/people/1/notes")
-    assert got.status_code == 200 and got.json()[0]["body"] == "Picked up groceries"
-
+    assert r.status_code == 200 and r.json()["author_name"] == "Mom"
+    assert env.get("/api/people/1/notes").json()[0]["body"] == "Picked up groceries"
 
 def test_empty_body_rejected(env):
     _login(env, "mom")
     assert env.post("/api/people/1/notes", json={"body": "   "}).status_code == 422
 
-
 def test_other_parent_cannot_delete(env):
     _login(env, "mom")
     nid = env.post("/api/people/1/notes", json={"body": "mine"}).json()["id"]
-    env.post("/api/auth/logout")
-    _login(env, "dad")
+    env.post("/api/auth/logout"); _login(env, "dad")
     assert env.delete(f"/api/notes/{nid}").status_code == 403
-
 
 def test_admin_can_delete_any(env):
     _login(env, "mom")
     nid = env.post("/api/people/1/notes", json={"body": "mine"}).json()["id"]
-    env.post("/api/auth/logout")
-    _login(env, "admin")
+    env.post("/api/auth/logout"); _login(env, "admin")
     assert env.delete(f"/api/notes/{nid}").status_code == 200
-    assert env.delete(f"/api/notes/{nid}").status_code == 404  # already gone
+    assert env.delete(f"/api/notes/{nid}").status_code == 404
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
-
-Run: `cd backend && .venv/Scripts/python -m pytest tests/test_notes_api.py -v`
-Expected: FAIL — 404 on `/api/people/1/notes` (route not registered).
-
-- [ ] **Step 3: Create the schema**
-
-Create `backend/app/schemas/note.py`:
+- [ ] **Step 2** — Run, expect FAIL (404).
+- [ ] **Step 3** — `backend/app/schemas/note.py`:
 
 ```python
 from datetime import datetime
 from pydantic import BaseModel
 
-
 class NoteIn(BaseModel):
     body: str
-
 
 class NoteOut(BaseModel):
     id: int
@@ -428,9 +282,7 @@ class NoteOut(BaseModel):
     created_at: datetime
 ```
 
-- [ ] **Step 4: Create the router**
-
-Create `backend/app/routers/notes.py`:
+- [ ] **Step 4** — `backend/app/routers/notes.py`:
 
 ```python
 from fastapi import APIRouter, Depends, HTTPException
@@ -443,11 +295,9 @@ from app.services import notes as svc
 
 router = APIRouter(prefix="/api", tags=["notes"])
 
-
 @router.get("/people/{pid}/notes", response_model=list[NoteOut])
 def list_notes(pid: int, db: Session = Depends(get_db), _: User = Depends(current_user)):
     return svc.list_for_person(db, pid)
-
 
 @router.post("/people/{pid}/notes", response_model=NoteOut)
 def add_note(pid: int, body: NoteIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
@@ -456,104 +306,43 @@ def add_note(pid: int, body: NoteIn, db: Session = Depends(get_db), user: User =
     except svc.NoteError as e:
         raise HTTPException(status_code=422, detail=str(e))
 
-
 @router.delete("/notes/{note_id}")
 def delete_note(note_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    result = svc.delete(db, note_id=note_id, requester_id=user.id, requester_role=user.role)
-    if result == "not_found":
+    r = svc.delete(db, note_id=note_id, requester_id=user.id, requester_role=user.role)
+    if r == "not_found":
         raise HTTPException(status_code=404, detail="Note not found")
-    if result == "forbidden":
+    if r == "forbidden":
         raise HTTPException(status_code=403, detail="You can only delete your own notes")
     return {"ok": True}
 ```
 
-- [ ] **Step 5: Register the router**
-
-In `backend/app/main.py`, add `notes` to the existing import line `from app.routers import (...)` and add (next to the other `include_router` lines):
-
-```python
-app.include_router(notes.router)
-```
-
-- [ ] **Step 6: Run the tests to verify they pass**
-
-Run: `cd backend && .venv/Scripts/python -m pytest tests/test_notes_api.py -v`
-Expected: PASS (4 tests).
-
-- [ ] **Step 7: Commit**
-
-```bash
-git add backend/app/schemas/note.py backend/app/routers/notes.py backend/app/main.py backend/tests/test_notes_api.py
-git commit -m "feat(notes): REST router (list/post/delete) with author-or-admin delete"
-```
+- [ ] **Step 5** — Register in `backend/app/main.py` (add `notes` to the `from app.routers import (...)` line and `app.include_router(notes.router)`).
+- [ ] **Step 6** — Run tests (PASS).
+- [ ] **Step 7** — Commit: `git add -A && git commit -m "feat(notes): REST router with author-or-admin delete"`
 
 ---
 
-## Task 4: MCP note tools
+## Task 3: Notes MCP tools
 
-**Files:**
-- Modify: `mcpserver/tools_read.py` (add `familyhub_list_notes`)
-- Modify: `mcpserver/tools_write.py` (add `familyhub_add_note`)
-- Test: `mcpserver/tests/test_tools_notes.py`
+**Files:** Modify `mcpserver/tools_read.py`, `mcpserver/tools_write.py`; Test `mcpserver/tests/test_tools_notes.py`.
 
-**Interfaces:**
-- Consumes: `notes` service (Task 1), `mcpserver.context.resolve_person`, `mcpserver.context.admin_user_id`.
-- Produces MCP tools: `familyhub_list_notes(person) -> dict`, `familyhub_add_note(person, body) -> dict`.
+**Interfaces — Produces:** `familyhub_list_notes(person)`, `familyhub_add_note(person, body)` (author = `admin_user_id`).
 
-- [ ] **Step 1: Write the failing MCP tests**
-
-Create `mcpserver/tests/test_tools_notes.py` (mirrors the `wired` fixture in `test_tools_write.py`):
+- [ ] **Step 1 — failing tests** `mcpserver/tests/test_tools_notes.py` (use the `wired` fixture from `tests/test_tools_write.py`; seed admin + person "Dad"):
 
 ```python
-import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-import app.db as appdb
-import mcpserver.context as ctx
-from app.db import Base
-from app.services import auth, people
-import app.models  # noqa: F401
-from mcpserver import tools_read, tools_write
-
-
-@pytest.fixture()
-def wired(monkeypatch):
-    engine = create_engine("sqlite+pysqlite:///:memory:", connect_args={"check_same_thread": False})
-    Base.metadata.create_all(engine)
-    TS = sessionmaker(bind=engine)
-    monkeypatch.setattr(appdb, "SessionLocal", TS)
-    monkeypatch.setattr(ctx, "SessionLocal", TS)
-    monkeypatch.setenv("ADMIN_USERNAME", "admin")
-    from app.config import get_settings
-    get_settings.cache_clear()
-    db = TS()
-    auth.create_user(db, username="admin", password="pw", display_name="Admin", role="admin")
-    people.create_person(db, name="Dad", slug="dad", color="#1f6feb")
-    db.close()
-    return TS
-
-
 def test_add_then_list_note(wired):
     add = tools_write.familyhub_add_note(person="Dad", body="Refill due Friday")
     assert "note_id" in add and "Dad" in add["summary"]
     listed = tools_read.familyhub_list_notes(person="Dad")
-    assert listed["notes"][0]["body"] == "Refill due Friday"
-    assert listed["notes"][0]["author"] == "Admin"
-
+    assert listed["notes"][0]["body"] == "Refill due Friday" and listed["notes"][0]["author"] == "Admin"
 
 def test_add_note_rejects_empty(wired):
-    res = tools_write.familyhub_add_note(person="Dad", body="   ")
-    assert "error" in res
+    assert "error" in tools_write.familyhub_add_note(person="Dad", body="   ")
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
-
-Run: `PYTHONPATH=backend backend/.venv/Scripts/python -m pytest mcpserver/tests/test_tools_notes.py -v`
-Expected: FAIL — `module 'mcpserver.tools_write' has no attribute 'familyhub_add_note'`.
-
-- [ ] **Step 3: Add the read tool**
-
-In `mcpserver/tools_read.py`: add `notes as notes_svc` to the existing `from app.services import ...` line, then append:
+- [ ] **Step 2** — Run, expect FAIL.
+- [ ] **Step 3** — `tools_read.py`: add `notes as notes_svc` to the services import; append:
 
 ```python
 @mcp.tool(annotations={"readOnlyHint": True})
@@ -562,21 +351,16 @@ def familyhub_list_notes(person: str) -> dict:
     with session() as db:
         p = resolve_person(db, person)
         rows = notes_svc.list_for_person(db, p.id)
-        out = [
-            {"author": r["author_name"], "body": r["body"], "at": r["created_at"].isoformat()}
-            for r in rows
-        ]
+        out = [{"author": r["author_name"], "body": r["body"], "at": r["created_at"].isoformat()} for r in rows]
         return {"person": p.name, "notes": out, "summary": f"{len(out)} note(s) about {p.name}."}
 ```
 
-- [ ] **Step 4: Add the write tool**
-
-In `mcpserver/tools_write.py`: add `notes as notes_svc` to the existing `from app.services import ...` line (and ensure `admin_user_id` is in the `from mcpserver.context import ...` line — it already is), then append:
+- [ ] **Step 4** — `tools_write.py`: add `notes as notes_svc` to the services import (and ensure `admin_user_id` is imported from `mcpserver.context`); append:
 
 ```python
 @mcp.tool()
 def familyhub_add_note(person: str, body: str) -> dict:
-    """Add a shared note about a person (dad or mom). The note is attributed to the admin account."""
+    """Add a shared note about a person (dad or mom); attributed to the admin account."""
     with session() as db:
         p = resolve_person(db, person)
         try:
@@ -586,409 +370,639 @@ def familyhub_add_note(person: str, body: str) -> dict:
         return {"note_id": n["id"], "summary": f"Added a note about {p.name}."}
 ```
 
-- [ ] **Step 5: Run the tests to verify they pass**
-
-Run: `PYTHONPATH=backend backend/.venv/Scripts/python -m pytest mcpserver/tests/test_tools_notes.py -v`
-Expected: PASS (2 tests).
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add mcpserver/tools_read.py mcpserver/tools_write.py mcpserver/tests/test_tools_notes.py
-git commit -m "feat(notes): MCP list_notes / add_note tools over shared service"
-```
+- [ ] **Step 5** — Run tests (PASS).
+- [ ] **Step 6** — Commit: `git add -A && git commit -m "feat(notes): MCP list_notes/add_note over shared service"`
 
 ---
 
-## Task 5: Reminders service — due meds + slot + rollup helper
+## Task 4: Bills backend (model + service + migration)
 
-**Files:**
-- Modify: `backend/app/services/medications.py` (add `due_in_slot`)
-- Modify: `backend/app/services/today.py` (add `current_slot`, `today_reminders`)
-- Test: `backend/tests/test_today_reminders.py`
+**Files:** Create `backend/app/models/bill.py`, `backend/app/services/bills.py`, `backend/migrations/versions/b2c3d4e5f6a1_bills_table.py`; Modify `backend/app/models/__init__.py`; Test `backend/tests/test_bills_service.py`.
 
-**Interfaces:**
-- Consumes: `notes.count_recent` (Task 1), `Medication`, `Person`.
-- Produces:
-  - `medications.due_in_slot(db, slot: str) -> list[dict]` — keys `person_id, person_name, name, dose`; active, non-PRN, in slot; ordered by person sort then name
-  - `today.current_slot(now: datetime) -> str`
-  - `today.today_reminders(db, *, now: datetime) -> dict` — keys `current_med_slot: str, due_meds: list[dict], new_notes_count: int`
+**Interfaces — Produces:**
+- `Bill` (table `bills`): `id, name:str, holder:str|None, cadence:str("monthly"|"annual"), month:int|None, due_day_start:int, due_day_end:int|None, active:bool=True`; `BILL_CADENCES=("monthly","annual")`
+- `bills.list_bills(db) -> list[Bill]`; `create(db, **fields) -> Bill`; `update(db, bill_id, **fields) -> Bill|None`; `delete(db, bill_id) -> bool`
+- `bills.next_due(bill, today: date) -> date`
+- `bills.day_label(bill) -> str`
+- `bills.due_soon(db, *, today: date, within_days: int = 7) -> list[dict]` keys `id, name, holder, next_due, day_label`
 
-- [ ] **Step 1: Write the failing tests**
-
-Create `backend/tests/test_today_reminders.py`:
+- [ ] **Step 1 — failing tests** `backend/tests/test_bills_service.py`:
 
 ```python
-from datetime import datetime
-from app.services import today, medications, people, auth, notes
+from datetime import date
+from app.services import bills
 
 
-def test_current_slot_boundaries():
-    f = today.current_slot
-    assert f(datetime(2026, 6, 24, 11, 59)) == "morning"
-    assert f(datetime(2026, 6, 24, 12, 0)) == "noon"
-    assert f(datetime(2026, 6, 24, 15, 59)) == "noon"
-    assert f(datetime(2026, 6, 24, 16, 0)) == "evening"
-    assert f(datetime(2026, 6, 24, 19, 59)) == "evening"
-    assert f(datetime(2026, 6, 24, 20, 0)) == "bedtime"
+def test_next_due_monthly_this_then_next_month(db):
+    b = bills.create(db, name="Mastercard", cadence="monthly", due_day_start=3)
+    assert bills.next_due(b, date(2026, 6, 1)) == date(2026, 6, 3)    # later this month
+    assert bills.next_due(b, date(2026, 6, 4)) == date(2026, 7, 3)    # already passed -> next month
 
 
-def test_due_in_slot_excludes_prn_and_inactive(db):
-    p = people.create_person(db, name="Dad", slug="dad", color="#1f6feb")
-    admin = auth.create_user(db, username="admin", password="pw", display_name="Admin", role="admin")
-    medications.add_med(db, person_id=p.id, name="Amlodipine", dose="5 mg", slot="morning", recorded_by=admin.id)
-    medications.add_med(db, person_id=p.id, name="Tylenol", dose="500 mg", slot="morning", prn=True, recorded_by=admin.id)
-    stopped = medications.add_med(db, person_id=p.id, name="Old", dose="1", slot="morning", recorded_by=admin.id)
-    medications.stop_med(db, medication_id=stopped.id, recorded_by=admin.id)
-    due = medications.due_in_slot(db, "morning")
-    assert [d["name"] for d in due] == ["Amlodipine"]
-    assert due[0]["person_name"] == "Dad" and due[0]["dose"] == "5 mg"
+def test_next_due_monthly_day_clamped_to_month_length(db):
+    b = bills.create(db, name="X", cadence="monthly", due_day_start=31)
+    assert bills.next_due(b, date(2026, 2, 1)) == date(2026, 2, 28)   # Feb clamps to 28
 
 
-def test_today_reminders_shape(db):
-    p = people.create_person(db, name="Mom", slug="mom", color="#a855f7")
-    admin = auth.create_user(db, username="admin", password="pw", display_name="Admin", role="admin")
-    medications.add_med(db, person_id=p.id, name="Vitamin D", dose="1", slot="noon", recorded_by=admin.id)
-    notes.create(db, person_id=p.id, author_id=admin.id, body="hi")
-    out = today.today_reminders(db, now=datetime(2026, 6, 24, 13, 0))
-    assert out["current_med_slot"] == "noon"
-    assert [d["name"] for d in out["due_meds"]] == ["Vitamin D"]
-    assert out["new_notes_count"] == 1
+def test_next_due_annual_rolls_year(db):
+    b = bills.create(db, name="CAA", cadence="annual", month=10, due_day_start=1)
+    assert bills.next_due(b, date(2026, 6, 1)) == date(2026, 10, 1)
+    assert bills.next_due(b, date(2026, 11, 1)) == date(2027, 10, 1)
+
+
+def test_day_label_range_vs_single(db):
+    single = bills.create(db, name="Bell", cadence="monthly", due_day_start=16)
+    rng = bills.create(db, name="Enbridge", cadence="monthly", due_day_start=15, due_day_end=19)
+    assert bills.day_label(single) == "16th"
+    assert bills.day_label(rng) == "15th–19th"
+
+
+def test_due_soon_window(db):
+    bills.create(db, name="Soon", cadence="monthly", due_day_start=date(2026, 6, 26).day)
+    bills.create(db, name="Later", cadence="monthly", due_day_start=20)  # far in a 7-day window from the 22nd
+    due = bills.due_soon(db, today=date(2026, 6, 22), within_days=7)
+    names = [d["name"] for d in due]
+    assert "Soon" in names and "Later" not in names
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
-
-Run: `cd backend && .venv/Scripts/python -m pytest tests/test_today_reminders.py -v`
-Expected: FAIL — `module 'app.services.today' has no attribute 'current_slot'`.
-
-- [ ] **Step 3: Add `due_in_slot` to the medications service**
-
-In `backend/app/services/medications.py`: add `Person` to imports and append the helper:
+- [ ] **Step 2** — Run, expect FAIL.
+- [ ] **Step 3** — `backend/app/models/bill.py`:
 
 ```python
-from app.models.person import Person  # add near the top with the other model imports
+from sqlalchemy.orm import Mapped, mapped_column
+from app.db import Base
+
+BILL_CADENCES = ("monthly", "annual")
 
 
-def due_in_slot(db: Session, slot: str) -> list[dict]:
-    rows = db.execute(
-        select(Medication, Person)
-        .join(Person, Person.id == Medication.person_id)
-        .where(Medication.slot == slot, Medication.active.is_(True), Medication.prn.is_(False))
-        .order_by(Person.sort_order, Medication.name)
-    ).all()
-    return [
-        {"person_id": p.id, "person_name": p.name, "name": m.name, "dose": m.dose}
-        for m, p in rows
-    ]
+class Bill(Base):
+    __tablename__ = "bills"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(nullable=False)
+    holder: Mapped[str | None] = mapped_column(nullable=True)
+    cadence: Mapped[str] = mapped_column(default="monthly", nullable=False)
+    month: Mapped[int | None] = mapped_column(nullable=True)
+    due_day_start: Mapped[int] = mapped_column(nullable=False)
+    due_day_end: Mapped[int | None] = mapped_column(nullable=True)
+    active: Mapped[bool] = mapped_column(default=True, nullable=False)
 ```
 
-- [ ] **Step 4: Add `current_slot` and `today_reminders` to the today service**
+- [ ] **Step 4** — Register in `backend/app/models/__init__.py`: `from app.models.bill import Bill  # noqa: F401`.
 
-In `backend/app/services/today.py`: update the imports and append the helpers.
+- [ ] **Step 5** — `backend/app/services/bills.py`:
 
-Change the datetime import line to include `UTC`:
 ```python
-from datetime import date, datetime, time, timedelta, UTC
+import calendar
+from datetime import date
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from app.models.bill import Bill
+
+
+def list_bills(db: Session) -> list[Bill]:
+    return list(db.scalars(select(Bill).order_by(Bill.name)))
+
+
+def create(db: Session, *, name, cadence="monthly", due_day_start, holder=None,
+           month=None, due_day_end=None, active=True) -> Bill:
+    b = Bill(name=name, cadence=cadence, due_day_start=due_day_start, holder=holder,
+             month=month, due_day_end=due_day_end, active=active)
+    db.add(b); db.commit(); db.refresh(b)
+    return b
+
+
+def update(db: Session, bill_id: int, **fields) -> Bill | None:
+    b = db.get(Bill, bill_id)
+    if b is None:
+        return None
+    for k, v in fields.items():
+        setattr(b, k, v)
+    db.commit(); db.refresh(b)
+    return b
+
+
+def delete(db: Session, bill_id: int) -> bool:
+    b = db.get(Bill, bill_id)
+    if b is None:
+        return False
+    db.delete(b); db.commit()
+    return True
+
+
+def _clamp(year: int, month: int, day: int) -> date:
+    return date(year, month, min(day, calendar.monthrange(year, month)[1]))
+
+
+def next_due(bill: Bill, today: date) -> date:
+    if bill.cadence == "annual":
+        m = bill.month or 1
+        cand = _clamp(today.year, m, bill.due_day_start)
+        return cand if cand >= today else _clamp(today.year + 1, m, bill.due_day_start)
+    cand = _clamp(today.year, today.month, bill.due_day_start)
+    if cand >= today:
+        return cand
+    ny, nm = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
+    return _clamp(ny, nm, bill.due_day_start)
+
+
+_SUFFIX = lambda d: "th" if 11 <= d % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(d % 10, "th")
+
+
+def day_label(bill: Bill) -> str:
+    s = f"{bill.due_day_start}{_SUFFIX(bill.due_day_start)}"
+    if bill.due_day_end:
+        return f"{s}–{bill.due_day_end}{_SUFFIX(bill.due_day_end)}"
+    return s
+
+
+def due_soon(db: Session, *, today: date, within_days: int = 7) -> list[dict]:
+    out = []
+    for b in list_bills(db):
+        if not b.active:
+            continue
+        nd = next_due(b, today)
+        if 0 <= (nd - today).days <= within_days:
+            out.append({"id": b.id, "name": b.name, "holder": b.holder,
+                        "next_due": nd, "day_label": day_label(b)})
+    out.sort(key=lambda d: d["next_due"])
+    return out
 ```
-Change the services import line to add `medications, notes`:
+
+- [ ] **Step 6** — `backend/migrations/versions/b2c3d4e5f6a1_bills_table.py` (revises `a1b2c3d4e5f6`):
+
 ```python
-from app.services import appointments, todos, birthdays, medications, notes
+"""bills table
+
+Revision ID: b2c3d4e5f6a1
+Revises: a1b2c3d4e5f6
+Create Date: 2026-06-24 00:00:01
+"""
+from typing import Sequence, Union
+from alembic import op
+import sqlalchemy as sa
+
+revision: str = "b2c3d4e5f6a1"
+down_revision: Union[str, Sequence[str], None] = "a1b2c3d4e5f6"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    op.create_table(
+        "bills",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column("name", sa.String(), nullable=False),
+        sa.Column("holder", sa.String(), nullable=True),
+        sa.Column("cadence", sa.String(), nullable=False),
+        sa.Column("month", sa.Integer(), nullable=True),
+        sa.Column("due_day_start", sa.Integer(), nullable=False),
+        sa.Column("due_day_end", sa.Integer(), nullable=True),
+        sa.Column("active", sa.Boolean(), nullable=False),
+    )
+
+
+def downgrade() -> None:
+    op.drop_table("bills")
 ```
-Append:
+
+- [ ] **Step 7** — Run service tests (PASS) + migration smoke.
+- [ ] **Step 8** — Commit: `git add -A && git commit -m "feat(bills): model, recurrence service, migration"`
+
+---
+
+## Task 5: Bills schema + router
+
+**Files:** Create `backend/app/schemas/bill.py`, `backend/app/routers/bills.py`; Modify `backend/app/main.py`; Test `backend/tests/test_bills_api.py`.
+
+**Interfaces — Produces:** `GET /api/bills` (auth) · `POST/PUT/DELETE /api/bills[/{id}]` (admin); 422 on bad cadence.
+
+- [ ] **Step 1 — failing API tests** (env fixture; admin + a parent "mom"):
+
 ```python
-def current_slot(now: datetime) -> str:
-    h = now.hour
-    if h < 12:
-        return "morning"
-    if h < 16:
-        return "noon"
-    if h < 20:
-        return "evening"
-    return "bedtime"
+def test_admin_crud_and_parent_readonly(env):
+    _login(env, "admin")
+    r = env.post("/api/bills", json={"name": "Hydro", "cadence": "monthly", "due_day_start": 20, "due_day_end": 23})
+    assert r.status_code == 200
+    bid = r.json()["id"]
+    assert env.get("/api/bills").status_code == 200
+    assert env.put(f"/api/bills/{bid}", json={"name": "Hydro", "cadence": "monthly", "due_day_start": 21}).status_code == 200
+    env.post("/api/auth/logout"); _login(env, "mom")
+    assert env.get("/api/bills").status_code == 200            # parent can read
+    assert env.post("/api/bills", json={"name": "X", "cadence": "monthly", "due_day_start": 1}).status_code == 403
+
+def test_bad_cadence_422(env):
+    _login(env, "admin")
+    assert env.post("/api/bills", json={"name": "X", "cadence": "weekly", "due_day_start": 1}).status_code == 422
+```
+
+- [ ] **Step 2** — Run, expect FAIL.
+- [ ] **Step 3** — `backend/app/schemas/bill.py`:
+
+```python
+from pydantic import BaseModel, ConfigDict
+
+class BillIn(BaseModel):
+    name: str
+    cadence: str = "monthly"
+    due_day_start: int
+    holder: str | None = None
+    month: int | None = None
+    due_day_end: int | None = None
+    active: bool = True
+
+class BillOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    holder: str | None
+    cadence: str
+    month: int | None
+    due_day_start: int
+    due_day_end: int | None
+    active: bool
+```
+
+- [ ] **Step 4** — `backend/app/routers/bills.py`:
+
+```python
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from app.db import get_db
+from app.deps import current_user, require_role
+from app.models.bill import BILL_CADENCES
+from app.schemas.bill import BillIn, BillOut
+from app.services import bills as svc
+
+router = APIRouter(prefix="/api/bills", tags=["bills"])
+_admin = require_role("admin")
 
 
-def today_reminders(db: Session, *, now: datetime) -> dict:
+def _validate(body: BillIn):
+    if body.cadence not in BILL_CADENCES:
+        raise HTTPException(422, f"cadence must be one of: {', '.join(BILL_CADENCES)}")
+    if body.cadence == "annual" and not body.month:
+        raise HTTPException(422, "annual bills need a month")
+
+
+@router.get("", response_model=list[BillOut])
+def list_(db: Session = Depends(get_db), _=Depends(current_user)):
+    return svc.list_bills(db)
+
+
+@router.post("", response_model=BillOut)
+def create(body: BillIn, db: Session = Depends(get_db), _=Depends(_admin)):
+    _validate(body)
+    return svc.create(db, **body.model_dump())
+
+
+@router.put("/{bill_id}", response_model=BillOut)
+def update(bill_id: int, body: BillIn, db: Session = Depends(get_db), _=Depends(_admin)):
+    _validate(body)
+    b = svc.update(db, bill_id, **body.model_dump())
+    if b is None:
+        raise HTTPException(404, "Bill not found")
+    return b
+
+
+@router.delete("/{bill_id}")
+def delete(bill_id: int, db: Session = Depends(get_db), _=Depends(_admin)):
+    if not svc.delete(db, bill_id):
+        raise HTTPException(404, "Bill not found")
+    return {"ok": True}
+```
+
+- [ ] **Step 5** — Register `bills.router` in `main.py`.
+- [ ] **Step 6** — Run tests (PASS).
+- [ ] **Step 7** — Commit: `git add -A && git commit -m "feat(bills): schema + admin CRUD router"`
+
+---
+
+## Task 6: Med pickup backend (model + service + migration)
+
+**Files:** Create `backend/app/models/med_pickup.py`, `backend/app/services/med_pickups.py`, `backend/migrations/versions/c3d4e5f6a1b2_med_pickups_table.py`; Modify `backend/app/models/__init__.py`; Test `backend/tests/test_med_pickups_service.py`.
+
+**Interfaces — Produces:**
+- `MedPickup` (table `med_pickups`): `id, person_id:int FK people unique, cadence:str, next_pickup:date, active:bool=True`; `PICKUP_CADENCES=("weekly","biweekly","monthly")`
+- `med_pickups.get_for_person(db, person_id) -> MedPickup|None`; `list_all(db) -> list[MedPickup]`
+- `med_pickups.upsert(db, *, person_id, cadence, next_pickup) -> MedPickup`
+- `med_pickups.mark_picked_up(db, person_id) -> MedPickup|None` (rolls forward)
+- `med_pickups.due_soon(db, *, today, within_days=3) -> list[dict]` keys `person_id, person_name, next_pickup`
+
+- [ ] **Step 1 — failing tests** `backend/tests/test_med_pickups_service.py`:
+
+```python
+from datetime import date
+from app.services import med_pickups as mp, people
+
+
+def test_upsert_creates_then_updates(db):
+    p = people.create_person(db, name="Lise", slug="mom", color="#a855f7")
+    mp.upsert(db, person_id=p.id, cadence="monthly", next_pickup=date(2026, 7, 1))
+    mp.upsert(db, person_id=p.id, cadence="biweekly", next_pickup=date(2026, 7, 5))
+    row = mp.get_for_person(db, p.id)
+    assert row.cadence == "biweekly" and row.next_pickup == date(2026, 7, 5)
+    assert len(mp.list_all(db)) == 1     # single schedule per person
+
+
+def test_mark_picked_up_rolls(db):
+    p = people.create_person(db, name="Werner", slug="dad", color="#1f6feb")
+    mp.upsert(db, person_id=p.id, cadence="biweekly", next_pickup=date(2026, 6, 24))
+    assert mp.mark_picked_up(db, p.id).next_pickup == date(2026, 7, 8)   # +14
+    mp.upsert(db, person_id=p.id, cadence="monthly", next_pickup=date(2026, 1, 31))
+    assert mp.mark_picked_up(db, p.id).next_pickup == date(2026, 2, 28)  # +1 month, clamped
+
+
+def test_due_soon(db):
+    p = people.create_person(db, name="Lise", slug="mom", color="#a855f7")
+    mp.upsert(db, person_id=p.id, cadence="monthly", next_pickup=date(2026, 6, 26))
+    assert [d["person_name"] for d in mp.due_soon(db, today=date(2026, 6, 24), within_days=3)] == ["Lise"]
+    assert mp.due_soon(db, today=date(2026, 6, 1), within_days=3) == []
+```
+
+- [ ] **Step 2** — Run, expect FAIL.
+- [ ] **Step 3** — `backend/app/models/med_pickup.py`:
+
+```python
+from datetime import date
+from sqlalchemy import ForeignKey
+from sqlalchemy.orm import Mapped, mapped_column
+from app.db import Base
+
+PICKUP_CADENCES = ("weekly", "biweekly", "monthly")
+
+
+class MedPickup(Base):
+    __tablename__ = "med_pickups"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id"), nullable=False, unique=True)
+    cadence: Mapped[str] = mapped_column(default="monthly", nullable=False)
+    next_pickup: Mapped[date] = mapped_column(nullable=False)
+    active: Mapped[bool] = mapped_column(default=True, nullable=False)
+```
+
+- [ ] **Step 4** — Register in `models/__init__.py`: `from app.models.med_pickup import MedPickup  # noqa: F401`.
+
+- [ ] **Step 5** — `backend/app/services/med_pickups.py`:
+
+```python
+import calendar
+from datetime import date, timedelta
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from app.models.med_pickup import MedPickup
+from app.models.person import Person
+
+
+def get_for_person(db: Session, person_id: int) -> MedPickup | None:
+    return db.scalar(select(MedPickup).where(MedPickup.person_id == person_id))
+
+
+def list_all(db: Session) -> list[MedPickup]:
+    return list(db.scalars(select(MedPickup)))
+
+
+def upsert(db: Session, *, person_id: int, cadence: str, next_pickup: date) -> MedPickup:
+    row = get_for_person(db, person_id)
+    if row is None:
+        row = MedPickup(person_id=person_id, cadence=cadence, next_pickup=next_pickup)
+        db.add(row)
+    else:
+        row.cadence = cadence
+        row.next_pickup = next_pickup
+    db.commit(); db.refresh(row)
+    return row
+
+
+def _advance(d: date, cadence: str) -> date:
+    if cadence == "weekly":
+        return d + timedelta(days=7)
+    if cadence == "biweekly":
+        return d + timedelta(days=14)
+    ny, nm = (d.year + 1, 1) if d.month == 12 else (d.year, d.month + 1)
+    return date(ny, nm, min(d.day, calendar.monthrange(ny, nm)[1]))
+
+
+def mark_picked_up(db: Session, person_id: int) -> MedPickup | None:
+    row = get_for_person(db, person_id)
+    if row is None:
+        return None
+    row.next_pickup = _advance(row.next_pickup, row.cadence)
+    db.commit(); db.refresh(row)
+    return row
+
+
+def due_soon(db: Session, *, today: date, within_days: int = 3) -> list[dict]:
+    out = []
+    for row in db.execute(
+        select(MedPickup, Person).join(Person, Person.id == MedPickup.person_id)
+        .where(MedPickup.active.is_(True))
+    ).all():
+        m, p = row
+        if 0 <= (m.next_pickup - today).days <= within_days:
+            out.append({"person_id": p.id, "person_name": p.name, "next_pickup": m.next_pickup})
+    out.sort(key=lambda d: d["next_pickup"])
+    return out
+```
+
+- [ ] **Step 6** — `backend/migrations/versions/c3d4e5f6a1b2_med_pickups_table.py` (revises `b2c3d4e5f6a1`): create `med_pickups` with the columns above; `person_id` unique. (Mirror the bills migration structure; `next_pickup` = `sa.Date()`, `active` = `sa.Boolean()`, and `sa.UniqueConstraint("person_id")` or `unique=True` on the column.)
+
+- [ ] **Step 7** — Run service tests (PASS) + migration smoke (chains to `c3d4e5f6a1b2`).
+- [ ] **Step 8** — Commit: `git add -A && git commit -m "feat(pickup): med pack pickup model, service, migration"`
+
+---
+
+## Task 7: Med pickup schema + router
+
+**Files:** Create `backend/app/schemas/med_pickup.py`, `backend/app/routers/med_pickups.py`; Modify `backend/app/main.py`; Test `backend/tests/test_med_pickups_api.py`.
+
+**Interfaces — Produces:** `GET /api/med-pickups` (auth) · `PUT /api/people/{pid}/med-pickup` (admin, upsert) · `POST /api/people/{pid}/med-pickup/done` (admin, roll).
+
+- [ ] **Step 1 — failing API tests** (env fixture; admin + parent "mom" + person id 1):
+
+```python
+def test_set_list_and_mark_done(env):
+    _login(env, "admin")
+    assert env.put("/api/people/1/med-pickup", json={"cadence": "biweekly", "next_pickup": "2026-06-24"}).status_code == 200
+    assert env.get("/api/med-pickups").json()[0]["cadence"] == "biweekly"
+    done = env.post("/api/people/1/med-pickup/done")
+    assert done.status_code == 200 and done.json()["next_pickup"] == "2026-07-08"
+
+def test_bad_cadence_422_and_parent_forbidden(env):
+    _login(env, "admin")
+    assert env.put("/api/people/1/med-pickup", json={"cadence": "daily", "next_pickup": "2026-06-24"}).status_code == 422
+    env.post("/api/auth/logout"); _login(env, "mom")
+    assert env.put("/api/people/1/med-pickup", json={"cadence": "weekly", "next_pickup": "2026-06-24"}).status_code == 403
+```
+
+- [ ] **Step 2** — Run, expect FAIL.
+- [ ] **Step 3** — `backend/app/schemas/med_pickup.py`:
+
+```python
+from datetime import date
+from pydantic import BaseModel, ConfigDict
+
+class PickupIn(BaseModel):
+    cadence: str
+    next_pickup: date
+
+class PickupOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    person_id: int
+    cadence: str
+    next_pickup: date
+    active: bool
+```
+
+- [ ] **Step 4** — `backend/app/routers/med_pickups.py`:
+
+```python
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from app.db import get_db
+from app.deps import current_user, require_role
+from app.models.med_pickup import PICKUP_CADENCES
+from app.schemas.med_pickup import PickupIn, PickupOut
+from app.services import med_pickups as svc
+
+router = APIRouter(prefix="/api", tags=["med_pickups"])
+_admin = require_role("admin")
+
+
+@router.get("/med-pickups", response_model=list[PickupOut])
+def list_(db: Session = Depends(get_db), _=Depends(current_user)):
+    return svc.list_all(db)
+
+
+@router.put("/people/{pid}/med-pickup", response_model=PickupOut)
+def set_(pid: int, body: PickupIn, db: Session = Depends(get_db), _=Depends(_admin)):
+    if body.cadence not in PICKUP_CADENCES:
+        raise HTTPException(422, f"cadence must be one of: {', '.join(PICKUP_CADENCES)}")
+    return svc.upsert(db, person_id=pid, cadence=body.cadence, next_pickup=body.next_pickup)
+
+
+@router.post("/people/{pid}/med-pickup/done", response_model=PickupOut)
+def done(pid: int, db: Session = Depends(get_db), _=Depends(_admin)):
+    row = svc.mark_picked_up(db, pid)
+    if row is None:
+        raise HTTPException(404, "No pickup schedule for this person")
+    return row
+```
+
+- [ ] **Step 5** — Register `med_pickups.router` in `main.py`.
+- [ ] **Step 6** — Run tests (PASS).
+- [ ] **Step 7** — Commit: `git add -A && git commit -m "feat(pickup): schema + admin set/list/done router"`
+
+---
+
+## Task 8: Today reminders rollup
+
+**Files:** Modify `backend/app/services/today.py`, `backend/app/schemas/today.py`, `backend/app/routers/today.py`; Test `backend/tests/test_today_api.py`.
+
+**Interfaces — Produces:** `today.today_reminders(db, *, now, today) -> {new_notes_count:int, bills_due:list[dict], med_pickups_due:list[dict]}`; `/api/today` includes those three fields.
+
+- [ ] **Step 1 — failing API test** `backend/tests/test_today_api.py` (env fixture; admin):
+
+```python
+def test_today_includes_reminder_fields(env):
+    env.post("/api/auth/login", json={"username": "admin", "password": "pw"})
+    body = env.get("/api/today").json()
+    assert body["new_notes_count"] == 0
+    assert body["bills_due"] == []
+    assert body["med_pickups_due"] == []
+```
+
+- [ ] **Step 2** — Run, expect FAIL (fields missing).
+- [ ] **Step 3** — `backend/app/services/today.py`: change the datetime import to include `UTC` (`from datetime import date, datetime, time, timedelta, UTC`); add `bills, med_pickups` to the services import; append:
+
+```python
+def today_reminders(db: Session, *, now: datetime, today: date) -> dict:
     cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=24)
+    from app.services import notes
     return {
-        "current_med_slot": current_slot(now),
-        "due_meds": medications.due_in_slot(db, current_slot(now)),
         "new_notes_count": notes.count_recent(db, since=cutoff),
+        "bills_due": bills.due_soon(db, today=today, within_days=7),
+        "med_pickups_due": med_pickups.due_soon(db, today=today, within_days=3),
     }
 ```
 
-- [ ] **Step 5: Run the tests to verify they pass**
-
-Run: `cd backend && .venv/Scripts/python -m pytest tests/test_today_reminders.py -v`
-Expected: PASS (3 tests).
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add backend/app/services/medications.py backend/app/services/today.py backend/tests/test_today_reminders.py
-git commit -m "feat(reminders): due-meds-by-slot + today_reminders rollup helper"
-```
-
----
-
-## Task 6: Extend the /today response
-
-**Files:**
-- Modify: `backend/app/schemas/today.py` (add `DueMedOut`, extend `TodayOut`)
-- Modify: `backend/app/routers/today.py` (merge reminders into the response)
-- Test: `backend/tests/test_today_api.py`
-
-**Interfaces:**
-- Consumes: `today.today_rollup`, `today.today_reminders` (Task 5).
-- Produces: `GET /api/today` now also returns `current_med_slot: str`, `due_meds: list[DueMedOut]`, `new_notes_count: int`.
-
-- [ ] **Step 1: Write the failing API test**
-
-Create `backend/tests/test_today_api.py`:
+- [ ] **Step 4** — `backend/app/schemas/today.py`: add nested out-models and extend `TodayOut`:
 
 ```python
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
-from app.db import Base, get_db
-from app.main import app as _app
-from app.services import auth
-import app.models  # noqa: F401
+class BillDueOut(BaseModel):
+    id: int
+    name: str
+    holder: str | None
+    next_due: date
+    day_label: str
 
-
-@pytest.fixture()
-def env():
-    engine = create_engine("sqlite+pysqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
-    TS = sessionmaker(bind=engine)
-    db = TS()
-    auth.create_user(db, username="admin", password="pw", display_name="Admin", role="admin")
-    db.close()
-
-    def override():
-        s = TS()
-        try:
-            yield s
-        finally:
-            s.close()
-
-    _app.dependency_overrides[get_db] = override
-    yield TestClient(_app)
-    _app.dependency_overrides.clear()
-
-
-def test_today_includes_reminder_fields(env):
-    env.post("/api/auth/login", json={"username": "admin", "password": "pw"})
-    r = env.get("/api/today")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["current_med_slot"] in ("morning", "noon", "evening", "bedtime")
-    assert body["due_meds"] == []            # no meds seeded
-    assert body["new_notes_count"] == 0
-```
-
-- [ ] **Step 2: Run the test to verify it fails**
-
-Run: `cd backend && .venv/Scripts/python -m pytest tests/test_today_api.py -v`
-Expected: FAIL — `KeyError`/validation: `current_med_slot` missing from response.
-
-- [ ] **Step 3: Extend the schema**
-
-In `backend/app/schemas/today.py`, add the `DueMedOut` model and the three fields on `TodayOut`:
-
-```python
-class DueMedOut(BaseModel):
+class PickupDueOut(BaseModel):
     person_id: int
     person_name: str
-    name: str
-    dose: str
+    next_pickup: date
 
-
-class TodayOut(BaseModel):
-    appointments: list[OccurrenceOut]
-    rides_today: list[OccurrenceOut]
-    open_todos: list[TodoOut]
-    upcoming_birthdays: list[UpcomingOut]
-    current_med_slot: str
-    due_meds: list[DueMedOut]
+# on TodayOut, add:
     new_notes_count: int
+    bills_due: list[BillDueOut]
+    med_pickups_due: list[PickupDueOut]
 ```
 
-- [ ] **Step 4: Merge reminders in the router**
-
-In `backend/app/routers/today.py`, add a naive-local-now helper and merge both rollups. Replace the `today` handler:
+- [ ] **Step 5** — `backend/app/routers/today.py`: add a naive-local-now helper and merge:
 
 ```python
 def _local_now() -> datetime:
     return datetime.now(UTC).astimezone(ZoneInfo(get_settings().app_timezone)).replace(tzinfo=None)
 
-
 @router.get("/today", response_model=TodayOut)
 def today(db: Session = Depends(get_db), _=Depends(current_user)):
     now = _local_now()
     roll = svc.today_rollup(db, today=now.date())
-    rem = svc.today_reminders(db, now=now)
+    rem = svc.today_reminders(db, now=now, today=now.date())
     return {**roll, **rem}
 ```
 
-(`datetime`, `UTC`, `ZoneInfo`, and `get_settings` are already imported in this file.)
-
-- [ ] **Step 5: Run the test + the today reminders test to verify they pass**
-
-Run: `cd backend && .venv/Scripts/python -m pytest tests/test_today_api.py tests/test_today_reminders.py -v`
-Expected: PASS.
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add backend/app/schemas/today.py backend/app/routers/today.py backend/tests/test_today_api.py
-git commit -m "feat(reminders): surface current_med_slot/due_meds/new_notes_count on /today"
-```
+- [ ] **Step 6** — Run test (PASS); also run the full backend suite to confirm no regression in existing `/today` consumers.
+- [ ] **Step 7** — Commit: `git add -A && git commit -m "feat(reminders): merge notes/bills/pickup reminders into /today"`
 
 ---
 
-## Task 7: Frontend types + notes query hook
+## Task 9: Frontend types + query hooks
 
-**Files:**
-- Modify: `frontend/src/api/types.ts` (add `Note`, `DueMed`; extend `TodayData`)
-- Modify: `frontend/src/api/hooks.ts` (add `keys.notes`, `useNotes`)
+**Files:** Modify `frontend/src/api/types.ts`, `frontend/src/api/hooks.ts`.
 
-**Interfaces:**
-- Produces: `Note`, `DueMed` types; `TodayData` with `current_med_slot`, `due_meds`, `new_notes_count`; `keys.notes(personId)`, `useNotes(personId)`.
-
-- [ ] **Step 1: Extend types**
-
-In `frontend/src/api/types.ts`, add:
+- [ ] **Step 1** — `types.ts`: add and extend:
 
 ```typescript
-export interface Note {
-  id: number;
-  person_id: number;
-  author_user_id: number;
-  author_name: string;
-  body: string;
-  created_at: string;
-}
-export interface DueMed {
-  person_id: number;
-  person_name: string;
-  name: string;
-  dose: string;
-}
+export interface Note { id: number; person_id: number; author_user_id: number; author_name: string; body: string; created_at: string; }
+export interface Bill { id: number; name: string; holder: string | null; cadence: "monthly" | "annual"; month: number | null; due_day_start: number; due_day_end: number | null; active: boolean; }
+export interface BillDue { id: number; name: string; holder: string | null; next_due: string; day_label: string; }
+export interface PickupDue { person_id: number; person_name: string; next_pickup: string; }
+export interface MedPickup { id: number; person_id: number; cadence: "weekly" | "biweekly" | "monthly"; next_pickup: string; active: boolean; }
 ```
+Extend `TodayData` with: `new_notes_count: number; bills_due: BillDue[]; med_pickups_due: PickupDue[];`
 
-And extend `TodayData`:
-
-```typescript
-export interface TodayData {
-  appointments: Occurrence[];
-  rides_today: Occurrence[];
-  open_todos: Todo[];
-  upcoming_birthdays: Upcoming[];
-  current_med_slot: string;
-  due_meds: DueMed[];
-  new_notes_count: number;
-}
-```
-
-- [ ] **Step 2: Add the notes key + hook**
-
-In `frontend/src/api/hooks.ts`: add `Note` to the type import (`import type { Note, TodayData } from "./types";`), add a `notes` key, and a `useNotes` hook:
-
-```typescript
-// inside `keys`:
-  notes: (personId: number) => ["notes", personId] as const,
-```
+- [ ] **Step 2** — `hooks.ts`: add to `keys`: `notes: (pid: number) => ["notes", pid] as const,` `bills: ["bills"] as const,` `medPickups: ["medPickups"] as const,`. Add `Note` to the type import and a hook:
 
 ```typescript
 export function useNotes(personId: number | null) {
-  return useQuery({
-    queryKey: keys.notes(personId ?? 0),
-    queryFn: () => api.get<Note[]>(`/api/people/${personId}/notes`),
-    enabled: personId != null,
-  });
+  return useQuery({ queryKey: keys.notes(personId ?? 0), enabled: personId != null,
+    queryFn: () => api.get<Note[]>(`/api/people/${personId}/notes`) });
 }
 ```
 
-- [ ] **Step 3: Typecheck**
-
-Run: `cd frontend && npx tsc --noEmit`
-Expected: no errors. (TodayData consumers in `Today.tsx` still compile — the new fields are additive.)
-
-- [ ] **Step 4: Commit**
-
-```bash
-git add frontend/src/api/types.ts frontend/src/api/hooks.ts
-git commit -m "feat(notes): frontend types + useNotes query hook"
-```
+- [ ] **Step 3** — `npx tsc --noEmit` (no errors).
+- [ ] **Step 4** — Commit: `git add -A && git commit -m "feat(ui): types + hooks for notes/bills/pickups"`
 
 ---
 
-## Task 8: Notes screen
+## Task 10: Notes screen + nav tabs
 
-**Files:**
-- Create: `frontend/src/screens/Notes.tsx`
-- Test: `frontend/src/screens/Notes.test.tsx`
+**Files:** Create `frontend/src/screens/Notes.tsx`, `frontend/src/screens/Notes.test.tsx`; Modify `frontend/src/lib/format.ts`, `frontend/src/parent/ParentLayout.tsx`, `frontend/src/admin/AdminLayout.tsx`.
 
-**Interfaces:**
-- Consumes: `usePersonPicker`, `useNotes`, `useApiMutation`, `useAuth`, `keys.notes`, `api`.
-- Produces: `Notes` component (default tab content for the new nav tab).
+- [ ] **Step 1 — failing test** `Notes.test.tsx` (mock `api.get`: `/api/people` → `[{id:1,name:"Mom",slug:"mom",color:"#a855f7"}]`; `/api/people/1/notes` → two notes authored by user 2 ("Mom","Ate lunch") and user 9 ("Admin","Refill Friday")). Assert: with `useAuth` → `{id:2,role:"parent"}` the delete button `aria-label="Delete note: Ate lunch"` exists but not for "Refill Friday"; with `{id:99,role:"admin"}` both delete buttons exist.
 
-- [ ] **Step 1: Write the failing screen test**
-
-Create `frontend/src/screens/Notes.test.tsx`:
-
-```tsx
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderWithClient as render, screen, waitFor } from "../test/utils";
-import { Notes } from "./Notes";
-import { api } from "../api/client";
-import * as auth from "../lib/auth";
-
-vi.mock("../api/client");
-
-beforeEach(() => {
-  (api.get as any) = vi.fn(async (path: string) => {
-    if (path === "/api/people") return [{ id: 1, name: "Mom", slug: "mom", color: "#a855f7" }];
-    if (path.startsWith("/api/people/1/notes"))
-      return [
-        { id: 7, person_id: 1, author_user_id: 2, author_name: "Mom", body: "Ate lunch", created_at: "2026-06-24T12:00:00" },
-        { id: 8, person_id: 1, author_user_id: 9, author_name: "Admin", body: "Refill Friday", created_at: "2026-06-24T09:00:00" },
-      ];
-    return [];
-  });
-});
-
-describe("Notes", () => {
-  it("shows notes for the selected person with author, and a delete only on own notes", async () => {
-    vi.spyOn(auth, "useAuth").mockReturnValue({ user: { id: 2, role: "parent" } } as any);
-    render(<Notes />);
-    await waitFor(() => screen.getByText("Ate lunch"));
-    expect(screen.getByText("Refill Friday")).toBeTruthy();
-    expect(screen.getByText(/Mom/)).toBeTruthy();
-    // own note (author_user_id 2 === user 2) is deletable; the other is not
-    expect(screen.getByRole("button", { name: /delete note: ate lunch/i })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /delete note: refill friday/i })).toBeNull();
-  });
-
-  it("admin can delete any note", async () => {
-    vi.spyOn(auth, "useAuth").mockReturnValue({ user: { id: 99, role: "admin" } } as any);
-    render(<Notes />);
-    await waitFor(() => screen.getByText("Refill Friday"));
-    expect(screen.getByRole("button", { name: /delete note: refill friday/i })).toBeTruthy();
-  });
-});
-```
-
-- [ ] **Step 2: Run the test to verify it fails**
-
-Run: `cd frontend && npm test -- src/screens/Notes.test.tsx`
-Expected: FAIL — cannot resolve `./Notes`.
-
-- [ ] **Step 3: Create the screen**
-
-Create `frontend/src/screens/Notes.tsx`:
+- [ ] **Step 2** — Run, expect FAIL.
+- [ ] **Step 3** — Create `Notes.tsx` (person picker, post textarea, list, author-or-admin delete):
 
 ```tsx
 import { useState } from "react";
@@ -1010,61 +1024,35 @@ export function Notes() {
   const { selected, picker } = usePersonPicker();
   const { data: notes, isLoading } = useNotes(selected);
   const [draft, setDraft] = useState("");
-
-  const add = useApiMutation(
-    (body: string) => api.post(`/api/people/${selected}/notes`, { body }),
-    { success: "Note added", invalidate: [keys.notes(selected ?? 0)], onDone: () => setDraft("") },
-  );
-  const remove = useApiMutation((n: Note) => api.delete(`/api/notes/${n.id}`), {
-    success: "Note removed",
-    invalidate: [keys.notes(selected ?? 0)],
-  });
-
+  const add = useApiMutation((body: string) => api.post(`/api/people/${selected}/notes`, { body }),
+    { success: "Note added", invalidate: [keys.notes(selected ?? 0)], onDone: () => setDraft("") });
+  const remove = useApiMutation((n: Note) => api.delete(`/api/notes/${n.id}`),
+    { success: "Note removed", invalidate: [keys.notes(selected ?? 0)] });
   const canDelete = (n: Note) => user?.role === "admin" || user?.id === n.author_user_id;
-  const submit = () => {
-    if (draft.trim()) add.mutate(draft);
-  };
 
   return (
     <div className="flex flex-col gap-6 p-6">
       <h2 className="font-display text-huge font-bold">Notes</h2>
       {picker}
-
       <Card className="flex max-w-2xl flex-col gap-3 p-5">
-        <Textarea
-          placeholder="Leave a note…"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          aria-label="New note"
-          rows={3}
-          maxLength={2000}
-        />
-        <Button className="self-end" onClick={submit} disabled={add.isPending || !draft.trim()}>
+        <Textarea placeholder="Leave a note…" value={draft} onChange={(e) => setDraft(e.target.value)}
+          aria-label="New note" rows={3} maxLength={2000} />
+        <Button className="self-end" onClick={() => draft.trim() && add.mutate(draft)} disabled={add.isPending || !draft.trim()}>
           <Send /> Post note
         </Button>
       </Card>
-
       {isLoading && <Skeleton className="h-24 w-full rounded-2xl" />}
-
       {!isLoading && (notes?.length ?? 0) === 0 && (
         <EmptyState icon={NotebookPen} title="No notes yet" hint="Notes you leave here are shared with the family." />
       )}
-
       <div className="flex flex-col gap-3">
         {notes?.map((n) => (
           <Card key={n.id} className="flex flex-col gap-2 p-4">
             <p className="whitespace-pre-wrap text-big">{n.body}</p>
             <div className="flex items-center justify-between gap-3 text-base text-muted-foreground">
-              <span>
-                <span className="font-semibold">{n.author_name}</span> · {formatRelative(n.created_at)}
-              </span>
+              <span><span className="font-semibold">{n.author_name}</span> · {formatRelative(n.created_at)}</span>
               {canDelete(n) && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => remove.mutate(n)}
-                  aria-label={`Delete note: ${n.body}`}
-                >
+                <Button variant="ghost" size="sm" onClick={() => remove.mutate(n)} aria-label={`Delete note: ${n.body}`}>
                   <Trash2 />
                 </Button>
               )}
@@ -1077,9 +1065,7 @@ export function Notes() {
 }
 ```
 
-- [ ] **Step 4: Add `formatRelative` to format.ts**
-
-In `frontend/src/lib/format.ts`, append:
+- [ ] **Step 4** — Append `formatRelative` to `lib/format.ts`:
 
 ```typescript
 export function formatRelative(iso: string, now: Date = new Date()): string {
@@ -1094,396 +1080,141 @@ export function formatRelative(iso: string, now: Date = new Date()): string {
 }
 ```
 
-- [ ] **Step 5: Run the test to verify it passes**
+- [ ] **Step 5** — Add the Notes tab to **both** shells: import `Notes` + `NotebookPen`; add `"notes"` to the `Tab` union; add `{ id: "notes", label: "Notes", icon: NotebookPen }` to `TABS`; render `{tab === "notes" && <Notes />}`; and pass `onOpenNotes={() => setTab("notes")}` to `<Today …/>` (prop used in Task 13).
 
-Run: `cd frontend && npm test -- src/screens/Notes.test.tsx`
-Expected: PASS (2 tests).
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add frontend/src/screens/Notes.tsx frontend/src/screens/Notes.test.tsx frontend/src/lib/format.ts
-git commit -m "feat(notes): Notes screen with person picker, post, and author-or-admin delete"
-```
+- [ ] **Step 6** — Run `Notes.test.tsx` (PASS) + `npm run build`.
+- [ ] **Step 7** — Commit: `git add -A && git commit -m "feat(notes): Notes screen + nav tab on both shells"`
 
 ---
 
-## Task 9: Add the Notes tab to both shells
+## Task 11: Bills admin screen + nav tab
 
-**Files:**
-- Modify: `frontend/src/parent/ParentLayout.tsx`
-- Modify: `frontend/src/admin/AdminLayout.tsx`
+**Files:** Create `frontend/src/screens/Bills.tsx`, `frontend/src/screens/Bills.test.tsx`; Modify `frontend/src/admin/AdminLayout.tsx`.
 
-**Interfaces:**
-- Consumes: `Notes` screen (Task 8).
-- Produces: a `notes` tab in both navs; `Today` receives an `onOpenNotes` callback (used in Task 11).
+- [ ] **Step 1 — failing test** `Bills.test.tsx` (mock `api.get("/api/bills")` → `[{id:1,name:"Hydro",holder:null,cadence:"monthly",month:null,due_day_start:20,due_day_end:23,active:true}]`): with `useAuth` admin, asserts "Hydro" and the "20th–23rd" label render and an "Add bill" button exists; with parent, the add form is absent.
 
-- [ ] **Step 1: Wire the parent shell**
+- [ ] **Step 2** — Run, expect FAIL.
+- [ ] **Step 3** — Create `Bills.tsx` — admin-managed list + add/edit/delete using `useQuery(keys.bills)`, `useApiMutation`, `ConfirmDialog`, `Card`, `Input`, `Select` (cadence monthly/annual; show month field only when annual; due-day start + optional end). Render each bill with its `day_label` (reuse the suffix logic client-side: `dayLabel(b)` → "20th–23rd"). Gate the add/edit/delete UI behind `user?.role === "admin"`. Follow the structure of `screens/Contacts.tsx` (form card + list cards + ConfirmDialog). Empty state via `EmptyState` (icon `Receipt`).
 
-In `frontend/src/parent/ParentLayout.tsx`:
-- Add `NotebookPen` to the lucide import.
-- Add `Notes` import: `import { Notes } from "../screens/Notes";`
-- Add `"notes"` to the `Tab` type union.
-- Add `{ id: "notes", label: "Notes", icon: NotebookPen }` to the end of `TABS`.
-- Render it and pass the callback to `Today`:
+- [ ] **Step 4** — Add a **Bills** tab to `AdminLayout` only: import `Bills` + `Receipt` icon; add `"bills"` to `Tab`; add `{ id: "bills", label: "Bills", icon: Receipt }`; render `{tab === "bills" && <Bills />}`.
 
-```tsx
-{tab === "today" && <Today onOpenNotes={() => setTab("notes")} />}
-```
-```tsx
-{tab === "notes" && <Notes />}
-```
-
-- [ ] **Step 2: Wire the admin shell**
-
-In `frontend/src/admin/AdminLayout.tsx`:
-- Add `NotebookPen` to the lucide import.
-- Add `import { Notes } from "../screens/Notes";`
-- Add `"notes"` to the `Tab` type union.
-- Add `{ id: "notes", label: "Notes", icon: NotebookPen }` to the end of `TABS`.
-- Render it, and pass the callback to `Today`:
-
-```tsx
-{tab === "today" && <Today onOpenNotes={() => setTab("notes")} />}
-```
-```tsx
-{tab === "notes" && <Notes />}
-```
-
-- [ ] **Step 3: Build to verify wiring + 7-tab parent bar compiles**
-
-Run: `cd frontend && npm run build`
-Expected: build succeeds.
-
-- [ ] **Step 4: Manual a11y check (touch targets at large scale)**
-
-Run the app (`cd frontend && npm run dev`), open the parent view, toggle "Larger" text. Confirm the 7-tab bottom bar still shows all tabs with ≥60px-tall touch targets and legible labels (they wrap to icon+label, not truncated to nothing). Note any issue; if the bar is too cramped at large scale, reduce label to icon-only under a width threshold (acceptable deviation — record it).
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add frontend/src/parent/ParentLayout.tsx frontend/src/admin/AdminLayout.tsx
-git commit -m "feat(notes): add Notes tab to parent and admin shells"
-```
+- [ ] **Step 5** — Run test (PASS) + `npm run build`.
+- [ ] **Step 6** — Commit: `git add -A && git commit -m "feat(bills): admin Bills screen + nav tab"`
 
 ---
 
-## Task 10: Countdown formatter + useNow hook
+## Task 12: Med pickup card in admin Medications screen
 
-**Files:**
-- Modify: `frontend/src/lib/format.ts` (add `formatCountdown`)
-- Create: `frontend/src/lib/useNow.ts`
-- Test: `frontend/src/lib/format.test.ts` (extend existing)
+**Files:** Modify `frontend/src/screens/Medications.tsx`.
 
-**Interfaces:**
-- Produces: `formatCountdown(iso: string, now?: Date) -> string`; `useNow(intervalMs?) -> Date`.
+- [ ] **Step 1** — In the admin Medications screen (which already uses `usePersonPicker` → `selected`), add a **"Pack pickup"** `Card` (admin only) above or below the regimen: a cadence `Select` (weekly/biweekly/monthly), a `next_pickup` date `Input type="date"`, and a **Save** button. Load current schedule from `GET /api/med-pickups` (filter by `selected`), prefill the form, and PUT `/api/people/${selected}/med-pickup` via `useApiMutation` (`success: "Pickup schedule saved"`, invalidate `["medPickups"]` and `keys.today`). Use `useQuery({queryKey: keys.medPickups, queryFn: () => api.get<MedPickup[]>("/api/med-pickups")})`.
 
-- [ ] **Step 1: Write the failing formatter tests**
+- [ ] **Step 2** — `npx tsc --noEmit` + `npm run build`.
+- [ ] **Step 3** — Commit: `git add -A && git commit -m "feat(pickup): pack-pickup schedule card on admin Medications screen"`
 
-Append to `frontend/src/lib/format.test.ts`:
+---
 
-```typescript
-import { formatCountdown } from "./format";
+## Task 13: Today — countdown + nudges + Picked up
 
-describe("formatCountdown", () => {
-  const now = new Date("2026-06-24T12:00:00");
-  it("future within the hour", () => {
-    expect(formatCountdown("2026-06-24T12:35:00", now)).toBe("in 35 min");
-  });
-  it("future over an hour", () => {
-    expect(formatCountdown("2026-06-24T14:20:00", now)).toBe("in 2 hr 20 min");
-  });
-  it("now", () => {
-    expect(formatCountdown("2026-06-24T12:00:00", now)).toBe("starting now");
-  });
-  it("past", () => {
-    expect(formatCountdown("2026-06-24T11:40:00", now)).toBe("20 min ago");
-  });
-});
-```
+**Files:** Modify `frontend/src/screens/Today.tsx`, `frontend/src/lib/format.ts`; Create `frontend/src/lib/useNow.ts`, `frontend/src/lib/format.test.ts` additions, `frontend/src/screens/Today.test.tsx`.
 
-(If `format.test.ts` lacks `describe/it/expect` imports, add `import { describe, it, expect } from "vitest";` at the top.)
+**Interfaces — Produces:** `Today({ onOpenNotes? })`; `formatCountdown(iso, now?)`; `useNow(ms?)`.
 
-- [ ] **Step 2: Run to verify it fails**
+- [ ] **Step 1 — failing tests:** add `formatCountdown` cases to `lib/format.test.ts` (`in 35 min`, `in 2 hr 20 min`, `starting now`, `20 min ago`); create `Today.test.tsx` asserting (mock `/api/today` with `bills_due:[{…day_label:"20th–23rd",name:"Hydro"}]`, `med_pickups_due:[{person_id:1,person_name:"Werner",next_pickup:"2026-06-26"}]`, `new_notes_count:2`, empty appts): the bills nudge ("Hydro"), pickup nudge ("Werner"), and "2 new notes" render; a "Picked up" button shows for `useAuth` admin and not for parent; and all three hide when the arrays are empty / count 0.
 
-Run: `cd frontend && npm test -- src/lib/format.test.ts`
-Expected: FAIL — `formatCountdown is not a function`.
-
-- [ ] **Step 3: Implement the formatter**
-
-Append to `frontend/src/lib/format.ts`:
+- [ ] **Step 2** — Run, expect FAIL.
+- [ ] **Step 3** — `lib/format.ts` append `formatCountdown`:
 
 ```typescript
 export function formatCountdown(iso: string, now: Date = new Date()): string {
-  const target = new Date(iso);
-  const min = Math.round((target.getTime() - now.getTime()) / 60000);
+  const min = Math.round((new Date(iso).getTime() - now.getTime()) / 60000);
   if (min < 0) return `${Math.abs(min)} min ago`;
   if (min === 0) return "starting now";
   if (min < 60) return `in ${min} min`;
-  const hr = Math.floor(min / 60);
-  const rem = min % 60;
+  const hr = Math.floor(min / 60), rem = min % 60;
   return rem ? `in ${hr} hr ${rem} min` : `in ${hr} hr`;
 }
 ```
 
-- [ ] **Step 4: Run to verify it passes**
-
-Run: `cd frontend && npm test -- src/lib/format.test.ts`
-Expected: PASS.
-
-- [ ] **Step 5: Create the useNow hook**
-
-Create `frontend/src/lib/useNow.ts`:
+- [ ] **Step 4** — Create `lib/useNow.ts`:
 
 ```typescript
 import { useEffect, useState } from "react";
-
-/** A `Date` that re-renders the caller once a minute and whenever the tab regains focus. */
 export function useNow(intervalMs = 60000): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const tick = () => setNow(new Date());
     const id = window.setInterval(tick, intervalMs);
-    const onVisible = () => {
-      if (!document.hidden) tick();
-    };
+    const onVisible = () => { if (!document.hidden) tick(); };
     document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
+    return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", onVisible); };
   }, [intervalMs]);
   return now;
 }
 ```
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 5** — Edit `Today.tsx`:
+  - Signature: `export function Today({ onOpenNotes }: { onOpenNotes?: () => void } = {}) {` ; add `const now = useNow();`.
+  - Imports: add `Receipt`, `Pill`, `NotebookPen`, `CalendarClock` (as needed) from lucide; `useNow` from `@/lib/useNow`; `formatCountdown` from `../lib/format`; `useApiMutation`, `keys` from `@/api/hooks`; `api` from `../api/client`; `useAuth` from `../lib/auth`; types `BillDue, PickupDue`.
+  - In `NextUp`, accept `now: Date` and render a countdown line below the time: amber (`text-highlight`) when `new Date(appt.start) - now <= 60*60000` else `text-muted-foreground`, always showing `formatCountdown(appt.start, now)` with a `CalendarClock` icon (color-paired, never color alone). Pass `now={now}` where `NextUp` is used.
+  - After `NextUp`, add three reminder cards (each hidden when empty):
+    - **Bills due:** `data.bills_due` → Card titled "Bills due soon", list `{name} · {day_label}{holder ? ` (${holder})` : ""}`.
+    - **Pickups:** `data.med_pickups_due` → for each, a row "Pick up {person_name}'s meds · {next_pickup}" with a **"Picked up"** Button shown only when `user?.role === "admin"`, calling `pickup.mutate(person_id)` where `const pickup = useApiMutation((pid:number)=>api.post(`/api/people/${pid}/med-pickup/done`), { success:"Marked picked up", invalidate:[keys.today] });`.
+    - **Notes nudge:** when `data.new_notes_count > 0`, a button calling `onOpenNotes` reading "{n} new note(s)".
+  - Add `const { user } = useAuth();`.
 
-```bash
-git add frontend/src/lib/format.ts frontend/src/lib/format.test.ts frontend/src/lib/useNow.ts
-git commit -m "feat(reminders): formatCountdown + useNow hook"
-```
-
----
-
-## Task 11: Enrich Today — countdown, med banner, notes nudge
-
-**Files:**
-- Modify: `frontend/src/screens/Today.tsx`
-- Test: `frontend/src/screens/Today.test.tsx` (create)
-
-**Interfaces:**
-- Consumes: `useToday` (now returns reminder fields), `useNow`, `formatCountdown`, `DueMed`.
-- Produces: `Today` accepts `{ onOpenNotes?: () => void }`; renders a countdown on the Next-up card (amber within 60 min, always with text), a passive med banner from `due_meds`, and a notes nudge from `new_notes_count`.
-
-- [ ] **Step 1: Write the failing Today test**
-
-Create `frontend/src/screens/Today.test.tsx`:
-
-```tsx
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderWithClient as render, screen, waitFor } from "../test/utils";
-import { Today } from "./Today";
-import { api } from "../api/client";
-
-vi.mock("../api/client");
-
-const base = {
-  appointments: [],
-  rides_today: [],
-  open_todos: [],
-  upcoming_birthdays: [],
-  current_med_slot: "morning",
-  due_meds: [{ person_id: 1, person_name: "Mom", name: "Amlodipine", dose: "5 mg" }],
-  new_notes_count: 2,
-};
-
-beforeEach(() => {
-  (api.get as any) = vi.fn(async (path: string) => {
-    if (path === "/api/people") return [{ id: 1, name: "Mom", slug: "mom", color: "#a855f7" }];
-    if (path === "/api/today") return base;
-    return [];
-  });
-});
-
-describe("Today reminders", () => {
-  it("shows the med banner for the current slot and a notes nudge", async () => {
-    render(<Today />);
-    await waitFor(() => screen.getByText(/Morning meds/i));
-    expect(screen.getByText(/Amlodipine/)).toBeTruthy();
-    expect(screen.getByText(/2 new notes/i)).toBeTruthy();
-  });
-
-  it("hides the med banner when nothing is due", async () => {
-    (api.get as any) = vi.fn(async (path: string) =>
-      path === "/api/today" ? { ...base, due_meds: [], new_notes_count: 0 } : path === "/api/people" ? [] : [],
-    );
-    render(<Today />);
-    await waitFor(() => screen.getByText(/Good (morning|afternoon|evening)/i));
-    expect(screen.queryByText(/meds/i)).toBeNull();
-  });
-});
-```
-
-- [ ] **Step 2: Run to verify it fails**
-
-Run: `cd frontend && npm test -- src/screens/Today.test.tsx`
-Expected: FAIL — no "Morning meds" / "new notes" text yet.
-
-- [ ] **Step 3: Implement the Today enrichments**
-
-Edit `frontend/src/screens/Today.tsx`:
-
-(a) Update imports — add icons and helpers:
-```tsx
-import { CalendarClock, Car, ListTodo, Cake, MapPin, Pill, NotebookPen } from "lucide-react";
-import { useNow } from "@/lib/useNow";
-import { formatTime, formatCountdown } from "../lib/format";
-import type { DueMed } from "../api/types";
-```
-
-(b) Change the signature to accept the callback and compute `now`:
-```tsx
-export function Today({ onOpenNotes }: { onOpenNotes?: () => void } = {}) {
-  const { data, isLoading } = useToday();
-  const { map } = usePeopleMap();
-  const now = useNow();
-
-  if (isLoading || !data) return <TodaySkeleton />;
-```
-
-(c) Pass `now` into `NextUp` (next to the existing `appt`/`person` props):
-```tsx
-      <NextUp
-        appt={next}
-        person={next?.person_id != null ? map.get(next.person_id) : undefined}
-        now={now}
-      />
-```
-
-(d) Add the med banner + notes nudge directly after the `<NextUp .../>` element (before the StatCards `motion.div`):
-```tsx
-      {data.due_meds.length > 0 && (
-        <Card className="flex flex-col gap-2 p-5">
-          <h3 className="flex items-center gap-2 font-display text-big font-bold">
-            <Pill className="h-6 w-6 text-primary" />
-            {slotLabel(data.current_med_slot)} meds
-          </h3>
-          <ul className="flex flex-col gap-1">
-            {data.due_meds.map((m: DueMed, i: number) => (
-              <li key={i} className="text-big">
-                <span className="font-semibold">{m.name}</span> — {m.dose}
-                <span className="text-base text-muted-foreground"> · {m.person_name}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {data.new_notes_count > 0 && (
-        <button
-          onClick={onOpenNotes}
-          className="flex items-center gap-3 rounded-2xl border-2 border-border bg-card p-4 text-left"
-        >
-          <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-primary/15 text-primary">
-            <NotebookPen className="h-6 w-6" />
-          </span>
-          <span className="text-big font-semibold">
-            {data.new_notes_count} new note{data.new_notes_count === 1 ? "" : "s"}
-          </span>
-        </button>
-      )}
-```
-
-(e) Add a `slotLabel` helper near `greetingFor`:
-```tsx
-function slotLabel(slot: string): string {
-  return { morning: "Morning", noon: "Noon", evening: "Evening", bedtime: "Bedtime" }[slot] ?? "Now";
-}
-```
-
-(f) Update `NextUp` to accept `now` and render the countdown (amber within 60 min, always with the text). Replace the `NextUp` signature and the block that renders the time:
-```tsx
-function NextUp({ appt, person, now }: { appt?: Occurrence; person?: Person; now: Date }) {
-```
-Inside the `appt ?` branch, just below the `formatTime` time `div`, add the countdown line:
-```tsx
-            {(() => {
-              const label = formatCountdown(appt.start, now);
-              const soon = new Date(appt.start).getTime() - now.getTime() <= 60 * 60000;
-              return (
-                <div
-                  className={
-                    "flex items-center gap-2 text-big font-semibold " +
-                    (soon ? "text-highlight" : "text-muted-foreground")
-                  }
-                >
-                  <CalendarClock className="h-5 w-5 shrink-0" /> {label}
-                </div>
-              );
-            })()}
-```
-
-- [ ] **Step 4: Run the Today test to verify it passes**
-
-Run: `cd frontend && npm test -- src/screens/Today.test.tsx`
-Expected: PASS (2 tests).
-
-- [ ] **Step 5: Typecheck + build**
-
-Run: `cd frontend && npx tsc --noEmit && npm run build`
-Expected: no type errors; build succeeds.
-
-- [ ] **Step 6: Commit**
-
-```bash
-git add frontend/src/screens/Today.tsx frontend/src/screens/Today.test.tsx
-git commit -m "feat(reminders): Today countdown, passive med banner, notes nudge"
-```
+- [ ] **Step 6** — Run `format.test.ts` + `Today.test.tsx` (PASS); `npx tsc --noEmit` + `npm run build`.
+- [ ] **Step 7** — Commit: `git add -A && git commit -m "feat(reminders): Today countdown + bills/pickup/notes nudges + Picked up"`
 
 ---
 
-## Task 12: Full-suite verification
+## Task 14: Real-data seed
 
-**Files:** none (verification only).
+**Files:** Modify `backend/app/seed.py`; Test `backend/tests/test_seed.py` (update).
 
-- [ ] **Step 1: Backend suite**
+**Goal:** Replace all sample data with the family's real baseline. People renamed (slugs kept). Real birthdays, contacts, bills, pickup schedules. Forward-looking real appointments only. No meds (scan flow). Idempotent guards preserved.
 
-Run: `cd backend && .venv/Scripts/python -m pytest -q`
-Expected: all pass (prior 83 + new notes/today tests), 0 warnings.
+- [ ] **Step 1** — Rewrite `backend/app/seed.py`:
+  - `_PEOPLE = [("Werner", "dad", "#1f6feb", 0), ("Lise", "mom", "#a855f7", 1)]`
+  - Admin user unchanged (from settings).
+  - **Birthdays** (guard `if db.scalar(select(Birthday)) is None`): insert all 13 from the family list — name, month, day, year:
+    Werner Blanke 4/3/1936 · Lise Blanke 2/8/1941 · Eric Blanke 11/24/1964 · Jill Blanke 7/10/1962 · Sara Blanke 8/18/1994 · Laura Blanke 7/9/1997 · Ann Hédou 11/10/1963 · Emilie Hédou 3/20/1990 · Kélanie Hédou 12/15/1993 · Heidi Manimanakis 4/14/1971 · Mike Manimanakis 8/17/1966 · Ellia Manimanakis 3/30/2003 · Lionel Manimanakis 9/29/2005.
+  - **Contacts** (guard `if db.scalar(select(Contact)) is None`): Noriko (in-home foot care) role `other` phone `613-204-3212`; DRUGStore Pharmacy (Stittsville) role `pharmacist` phone `613-831-9277`; keep a generic emergency `Ambulance / 911` role `paramedics` `is_emergency=True` (handy default).
+  - **Appointments** (guard `if db.scalar(select(Appointment)) is None`): seed only the recurring/forward-looking real one — Noriko in-home foot care, `for_both=True`, `needs_ride=False`, a near-future date; the past calendar one-offs are intentionally omitted. Keep it minimal — the family adds the rest in-app.
+  - **Bills** (guard `if db.scalar(select(Bill)) is None`, import `bills` service): CAA (annual, month 10, day 1); Canada Life (holder "Eric", annual, month 10, day 1); Canada Life (holder "Dad", annual, month 10, day 1); Bell Canada (monthly, day 16); Enercare (monthly, day 11); Enbridge (monthly, day 15, end 19); Hydro (monthly, day 20, end 23); Mastercard (monthly, day 3).
+  - **Med pickups** (guard `if db.scalar(select(MedPickup)) is None`, import `med_pickups` service): Lise monthly, Werner biweekly, both `next_pickup` = a near-future placeholder date (e.g. `date.today() + timedelta(days=2)`); the family corrects the exact date in-app.
+  - Remove the sample todos/grocery and the sample "Pay bills"/"Cardiology"/"Dr. Lee"/relative-"Mom"-birthday lines.
 
-- [ ] **Step 2: MCP suite**
+- [ ] **Step 2** — Update `backend/tests/test_seed.py` to assert the new baseline: two people named Werner & Lise (slugs dad/mom); 13 birthdays present incl. "Lise Blanke" (2/8); bills include "Hydro" with day range 20–23; a pickup schedule exists for each person; seed is idempotent (running twice doesn't duplicate).
 
-Run: `PYTHONPATH=backend backend/.venv/Scripts/python -m pytest mcpserver/tests/ -q`
-Expected: all pass (prior 16 + 2 new), 0 warnings.
-
-- [ ] **Step 3: Frontend tests + build**
-
-Run: `cd frontend && npm test -- --run && npm run build`
-Expected: all vitest pass (prior 10 + Notes 2 + Today 2 + countdown 4); build clean.
-
-- [ ] **Step 4: Migration smoke against a fresh DB**
-
-Run: `cd backend && DATABASE_URL="sqlite+pysqlite:///./_full.db" .venv/Scripts/python -m alembic upgrade head && rm -f _full.db`
-Expected: chains through all migrations to head `a1b2c3d4e5f6`, no errors.
-
-- [ ] **Step 5: Commit any incidental fixes, then report**
-
-```bash
-git add -A && git commit -m "test(notes,reminders): full-suite verification green" || echo "nothing to commit"
-```
-
-Report the final counts (backend / mcp / frontend) for the deploy step.
+- [ ] **Step 3** — Run: `cd backend && .venv/Scripts/python -m pytest tests/test_seed.py -v` (PASS).
+- [ ] **Step 4** — Commit: `git add -A && git commit -m "feat(seed): real family baseline (people, birthdays, contacts, bills, pickups)"`
 
 ---
 
-## Deploy (after the plan is green)
+## Task 15: Full-suite verification
 
-Not a TDD task — run after Task 12 passes. Push the branch, then redeploy to atlas using the established clean-deploy (rebuilds the api image, which runs `alembic upgrade head` on start → creates the `notes` table; preserves `.env`; builds before swapping so a failed build leaves the live app untouched):
+- [ ] **Step 1** — Backend: `cd backend && .venv/Scripts/python -m pytest -q` (all pass, 0 warnings).
+- [ ] **Step 2** — MCP: `PYTHONPATH=backend backend/.venv/Scripts/python -m pytest mcpserver/tests/ -q`.
+- [ ] **Step 3** — Frontend: `cd frontend && npm test -- --run && npm run build`.
+- [ ] **Step 4** — Migration chain: `cd backend && DATABASE_URL="sqlite+pysqlite:///./_full.db" .venv/Scripts/python -m alembic upgrade head && rm -f _full.db` (reaches `c3d4e5f6a1b2`).
+- [ ] **Step 5** — a11y spot-check: parent view at `text-large` — 7-tab bar legible, ≥60px targets; nudges/countdown readable. Record any deviation.
+- [ ] **Step 6** — Report final counts (backend / mcp / frontend).
+
+---
+
+## Deploy + reseed (manual phase, after Task 15 is green)
+
+The live DB holds only sample data, so a clean wipe + reseed with the real baseline is safe.
 
 ```bash
 git push origin ui/modernize-2026
+# clean-deploy the working tree (preserves atlas .env; builds before swapping):
 git archive --format=tar ui/modernize-2026 | ssh soadmin@100.110.190.10 'rm -rf /tmp/fh-stage && mkdir -p /tmp/fh-stage && tar xf - -C /tmp/fh-stage'
-ssh soadmin@100.110.190.10 'set -e; cd /opt/stacks/family-hub; cp -a .env /tmp/fh.env.bak; rm -rf frontend backend mcpserver docs; cp -a /tmp/fh-stage/. ./; test -s .env; docker compose up -d --build; rm -rf /tmp/fh-stage'
+ssh soadmin@100.110.190.10 'set -e; cd /opt/stacks/family-hub; cp -a .env /tmp/fh.env.bak; rm -rf frontend backend mcpserver docs; cp -a /tmp/fh-stage/. ./; test -s .env; docker compose down; docker volume rm family-hub_pgdata; docker compose up -d --build; rm -rf /tmp/fh-stage'
+# wait for db healthy + api up, then reseed the real baseline:
+ssh soadmin@100.110.190.10 'cd /opt/stacks/family-hub && docker compose exec -T api python -m app.seed'
 ```
-Then verify: `docker compose ps`, `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/`, and check `docker compose logs api --since 2m` shows `Running upgrade 636c8194274e -> a1b2c3d4e5f6` and `Application startup complete`.
+Verify: `docker compose ps`; `docker compose logs api --since 3m` shows migrations chaining to `c3d4e5f6a1b2` and "Application startup complete"; `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/` → 200; `docker exec family-hub-db-1 psql -U familyhub -d familyhub -c "select name,month,day from birthdays order by month,day;"` shows the 13 real birthdays.
+
+> **Note on `docker volume rm`:** the volume name may be `family-hub_pgdata` or `familyhub_pgdata` depending on compose project name — confirm with `docker volume ls` first. Only the **pgdata** volume is dropped; **medphotos** is left intact.
