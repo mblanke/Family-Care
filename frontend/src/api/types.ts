@@ -31,11 +31,19 @@ export interface Upcoming {
   days_until: number;
   turning: number | null;
 }
+export interface Note { id: number; person_id: number; author_user_id: number; author_name: string; body: string; created_at: string; }
+export interface Bill { id: number; name: string; holder: string | null; cadence: "monthly" | "annual"; month: number | null; due_day_start: number; due_day_end: number | null; active: boolean; }
+export interface BillDue { id: number; name: string; holder: string | null; next_due: string; day_label: string; }
+export interface PickupDue { person_id: number; person_name: string; next_pickup: string; }
+export interface MedPickup { id: number; person_id: number; cadence: "weekly" | "biweekly" | "monthly"; next_pickup: string; active: boolean; }
 export interface TodayData {
   appointments: Occurrence[];
   rides_today: Occurrence[];
   open_todos: Todo[];
   upcoming_birthdays: Upcoming[];
+  new_notes_count: number;
+  bills_due: BillDue[];
+  med_pickups_due: PickupDue[];
 }
 export interface WeekDay {
   date: string;

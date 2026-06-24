@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { notify } from "../lib/toast";
 import type { Person } from "../lib/people";
-import type { TodayData } from "./types";
+import type { TodayData, Note } from "./types";
 
 export const keys = {
   people: ["people"] as const,
@@ -17,6 +17,9 @@ export const keys = {
   accounts: ["accounts"] as const,
   medications: (personId: number) => ["medications", personId] as const,
   bp: (personId: number, days: number) => ["bp", personId, days] as const,
+  notes: (pid: number) => ["notes", pid] as const,
+  bills: ["bills"] as const,
+  medPickups: ["medPickups"] as const,
 };
 
 export function usePeople() {
@@ -33,6 +36,11 @@ export function usePeopleMap() {
   const list = Array.isArray(q.data) ? q.data : [];
   const map = new Map(list.map((p) => [p.id, p]));
   return { ...q, map };
+}
+
+export function useNotes(personId: number | null) {
+  return useQuery({ queryKey: keys.notes(personId ?? 0), enabled: personId != null,
+    queryFn: () => api.get<Note[]>(`/api/people/${personId}/notes`) });
 }
 
 /**
