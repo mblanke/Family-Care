@@ -32,3 +32,23 @@ def test_due_soon_window(db):
     due = bills.due_soon(db, today=date(2026, 6, 22), within_days=7)
     names = [d["name"] for d in due]
     assert "Soon" in names and "Later" not in names
+
+
+def test_due_soon_excludes_inactive(db):
+    bills.create(db, name="ActiveSoon", cadence="monthly", due_day_start=26)
+    bills.create(db, name="InactiveSoon", cadence="monthly", due_day_start=26, active=False)
+    due = bills.due_soon(db, today=date(2026, 6, 22), within_days=7)
+    names = [d["name"] for d in due]
+    assert "ActiveSoon" in names
+    assert "InactiveSoon" not in names
+
+
+def test_due_soon_window_boundary_inclusive(db):
+    # next_due for due_day_start=8 from today=2026-06-01 is 2026-06-08, delta=7 (within_days)
+    bills.create(db, name="OnBoundary", cadence="monthly", due_day_start=8)
+    # next_due for due_day_start=9 from today=2026-06-01 is 2026-06-09, delta=8 (beyond window)
+    bills.create(db, name="BeyondBoundary", cadence="monthly", due_day_start=9)
+    due = bills.due_soon(db, today=date(2026, 6, 1), within_days=7)
+    names = [d["name"] for d in due]
+    assert "OnBoundary" in names
+    assert "BeyondBoundary" not in names
