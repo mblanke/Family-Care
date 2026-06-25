@@ -63,6 +63,7 @@ function DayCell({
   appts,
   bdays,
   bills,
+  year,
   isToday,
   peopleMap,
   onSelect,
@@ -71,6 +72,7 @@ function DayCell({
   appts: Occurrence[];
   bdays: Birthday[];
   bills: Bill[];
+  year: number;
   isToday: boolean;
   peopleMap: Map<number, Person>;
   onSelect: (item: CalItem) => void;
@@ -110,17 +112,20 @@ function DayCell({
             </button>
           );
         })}
-        {bdays.map((b) => (
-          <button
-            key={`bday-${b.id}`}
-            onClick={() => onSelect({ kind: "birthday", data: b })}
-            className={`${chip} border-highlight/40 bg-highlight/15 text-highlight`}
-            title={`${b.name}'s birthday`}
-          >
-            <Cake className="h-4 w-4 shrink-0" aria-hidden />
-            <span className="truncate">{b.name}</span>
-          </button>
-        ))}
+        {bdays.map((b) => {
+          const age = b.year ? year - b.year : null;
+          return (
+            <button
+              key={`bday-${b.id}`}
+              onClick={() => onSelect({ kind: "birthday", data: b })}
+              className={`${chip} border-highlight/40 bg-highlight/15 text-highlight`}
+              title={age != null ? `${b.name} turns ${age}` : `${b.name}'s birthday`}
+            >
+              <Cake className="h-4 w-4 shrink-0" aria-hidden />
+              <span className="truncate">{b.name}{age != null ? ` (${age})` : ""}</span>
+            </button>
+          );
+        })}
         {bills.map((b) => (
           <button
             key={`bill-${b.id}`}
@@ -137,7 +142,7 @@ function DayCell({
   );
 }
 
-function ItemDetails({ item, peopleMap }: { item: CalItem; peopleMap: Map<number, Person> }) {
+function ItemDetails({ item, peopleMap, year }: { item: CalItem; peopleMap: Map<number, Person>; year: number }) {
   if (item.kind === "appointment") {
     const a = item.data;
     const person = a.person_id != null ? peopleMap.get(a.person_id) : undefined;
@@ -164,10 +169,12 @@ function ItemDetails({ item, peopleMap }: { item: CalItem; peopleMap: Map<number
   }
   if (item.kind === "birthday") {
     const b = item.data;
+    const age = b.year ? year - b.year : null;
     return (
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
           <Cake className="h-6 w-6 text-highlight" /> {b.name}
+          {age != null ? <span className="text-highlight">· turns {age}</span> : ""}
         </DialogTitle>
         <DialogDescription>
           Birthday · {MONTH_NAMES[b.month - 1]} {ordinal(b.day)}
@@ -310,6 +317,7 @@ export function MonthView() {
                   appts={c.appts}
                   bdays={c.bdays}
                   bills={c.bills}
+                  year={year}
                   isToday={c.iso === todayIso}
                   peopleMap={peopleMap}
                   onSelect={setSelected}
@@ -322,7 +330,7 @@ export function MonthView() {
 
       <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
         <DialogContent>
-          {selected && <ItemDetails item={selected} peopleMap={peopleMap} />}
+          {selected && <ItemDetails item={selected} peopleMap={peopleMap} year={year} />}
         </DialogContent>
       </Dialog>
     </div>

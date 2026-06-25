@@ -34,6 +34,7 @@ function formatDate(b: Birthday): string {
 }
 
 function BirthdayRow({ b, canEdit, onDelete }: { b: Birthday; canEdit: boolean; onDelete: (b: Birthday) => void }) {
+  const turns = b.year ? new Date().getFullYear() - b.year : null;
   return (
     <motion.li variants={fadeUpItem}>
       <Card className="flex items-center gap-4 p-4">
@@ -41,6 +42,7 @@ function BirthdayRow({ b, canEdit, onDelete }: { b: Birthday; canEdit: boolean; 
         <span className="flex-1 text-big">
           {b.name} — {formatDate(b)}
           {b.year ? ` ${b.year}` : ""}
+          {turns != null ? <span className="font-semibold text-highlight"> · turns {turns}</span> : ""}
         </span>
         {canEdit && (
           <Button variant="ghost" size="icon" onClick={() => onDelete(b)} aria-label={`Delete ${b.name}`}>
