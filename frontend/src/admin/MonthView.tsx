@@ -122,7 +122,8 @@ function DayCell({
               title={age != null ? `${b.name} turns ${age}` : `${b.name}'s birthday`}
             >
               <Cake className="h-4 w-4 shrink-0" aria-hidden />
-              <span className="truncate">{b.name}{age != null ? ` (${age})` : ""}</span>
+              <span className="min-w-0 flex-1 truncate">{b.name}</span>
+              {age != null && <span className="shrink-0 font-bold">({age})</span>}
             </button>
           );
         })}
