@@ -44,6 +44,18 @@ services:
     ports:
       - "${TAILSCALE_BIND:-127.0.0.1}:8765:8765"
 
+  # Public access via Cloudflare Tunnel. Shares this compose network so it can reach
+  # the api at http://api:8000. The public hostname route (e.g. family.guapo613.beer
+  # -> http://api:8000) and the Cloudflare Access email gate are configured in the
+  # Cloudflare Zero Trust dashboard. Only does anything when CF_TUNNEL_TOKEN is set in
+  # .env; outbound-only, so no published ports. Never expose the mcp port this way.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CF_TUNNEL_TOKEN:-}
+    depends_on:
+      - api
+
 volumes:
   pgdata:
   medphotos:
