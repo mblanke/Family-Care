@@ -3,7 +3,8 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import current_user, require_role
 from app.models.user import User
-from app.schemas.medication import MedIn, DoseIn, StopIn, NoteIn, MedOut, ChangeOut, RegimenOut
+from app.schemas.medication import MedIn, DoseIn, StopIn, NoteIn, TimesIn, MedOut, ChangeOut, RegimenOut
+from app.models.medication import MED_SLOTS
 from app.services import medications as svc, scan_store
 
 router = APIRouter(prefix="/api", tags=["medications"])
@@ -38,6 +39,25 @@ def change_dose(mid: int, body: DoseIn, db: Session = Depends(get_db), user: Use
 @router.post("/medications/{mid}/stop", response_model=MedOut)
 def stop_med(mid: int, body: StopIn, db: Session = Depends(get_db), user: User = Depends(_admin)):
     m = svc.stop_med(db, medication_id=mid, reason=body.reason, recorded_by=user.id)
+    if m is None:
+        raise HTTPException(status_code=404, detail="Medication not found")
+    return m
+
+
+@router.put("/medications/{mid}/times", response_model=MedOut)
+def set_times(mid: int, body: TimesIn, db: Session = Depends(get_db), user: User = Depends(_admin)):
+    bad = [s for s in body.slots if s not in MED_SLOTS]
+    if bad:
+        raise HTTPException(status_code=422, detail=f"invalid time(s): {', '.join(bad)}")
+    m = svc.set_times(db, medication_id=mid, slots=body.slots, recorded_by=user.id)
+    if m is None:
+        raise HTTPException(status_code=404, detail="Medication not found")
+    return m
+
+
+@router.post("/medications/{mid}/resume", response_model=MedOut)
+def resume(mid: int, db: Session = Depends(get_db), user: User = Depends(_admin)):
+    m = svc.resume(db, medication_id=mid, recorded_by=user.id)
     if m is None:
         raise HTTPException(status_code=404, detail="Medication not found")
     return m

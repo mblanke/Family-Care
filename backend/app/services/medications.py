@@ -1,6 +1,6 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.models.medication import Medication, MedicationChange, MED_SLOTS
+from app.models.medication import Medication, MedicationChange, MED_SLOTS, SLOT_LABELS
 
 _SLOT_ORDER = {s: i for i, s in enumerate(MED_SLOTS)}
 
@@ -49,6 +49,7 @@ def add_med(
         name=name,
         dose=dose,
         slot=slot,
+        slots=slot,
         purpose=purpose,
         prescriber=prescriber,
         prn=prn,
@@ -107,6 +108,53 @@ def stop_med(
         change_type="stopped",
         summary=f"Stopped {m.name}",
         reason=reason,
+        recorded_by=recorded_by,
+    )
+    db.commit()
+    db.refresh(m)
+    return m
+
+
+def set_times(
+    db: Session, *, medication_id, slots, recorded_by
+) -> Medication | None:
+    """Set the times of day a med is taken. `slots` is any iterable of slot keys;
+    invalid/duplicate values are dropped and the result is stored in canonical order."""
+    m = db.get(Medication, medication_id)
+    if m is None:
+        return None
+    chosen = [s for s in MED_SLOTS if s in set(slots)]
+    m.slots = ",".join(chosen)
+    if chosen:
+        m.slot = chosen[0]
+    labels = ", ".join(SLOT_LABELS[s] for s in chosen) or "none"
+    _log(
+        db,
+        person_id=m.person_id,
+        medication_id=m.id,
+        change_type="note",
+        summary=f"Updated schedule for {m.name}: {labels}",
+        reason=None,
+        recorded_by=recorded_by,
+    )
+    db.commit()
+    db.refresh(m)
+    return m
+
+
+def resume(db: Session, *, medication_id, recorded_by) -> Medication | None:
+    """Re-activate a stopped medication."""
+    m = db.get(Medication, medication_id)
+    if m is None:
+        return None
+    m.active = True
+    _log(
+        db,
+        person_id=m.person_id,
+        medication_id=m.id,
+        change_type="note",
+        summary=f"Resumed {m.name}",
+        reason=None,
         recorded_by=recorded_by,
     )
     db.commit()

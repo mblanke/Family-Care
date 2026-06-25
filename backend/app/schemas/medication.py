@@ -1,5 +1,5 @@
 from datetime import datetime, date
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class MedIn(BaseModel):
@@ -27,6 +27,10 @@ class NoteIn(BaseModel):
     summary: str
 
 
+class TimesIn(BaseModel):
+    slots: list[str]
+
+
 class MedOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -34,11 +38,20 @@ class MedOut(BaseModel):
     name: str
     dose: str
     slot: str
+    slots: list[str]
     purpose: str | None
     prescriber: str | None
     prn: bool
     active: bool
     pack_pickup: date | None
+
+    @field_validator("slots", mode="before")
+    @classmethod
+    def _split_slots(cls, v):
+        # The ORM stores a comma-separated string; expose it as a list.
+        if isinstance(v, str):
+            return [s for s in v.split(",") if s]
+        return v
 
 
 class ChangeOut(BaseModel):
