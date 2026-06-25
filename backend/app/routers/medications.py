@@ -46,10 +46,12 @@ def stop_med(mid: int, body: StopIn, db: Session = Depends(get_db), user: User =
 
 @router.put("/medications/{mid}/times", response_model=MedOut)
 def set_times(mid: int, body: TimesIn, db: Session = Depends(get_db), user: User = Depends(_admin)):
-    bad = [s for s in body.slots if s not in MED_SLOTS]
+    bad = [s for s in body.times if s not in MED_SLOTS]
     if bad:
         raise HTTPException(status_code=422, detail=f"invalid time(s): {', '.join(bad)}")
-    m = svc.set_times(db, medication_id=mid, slots=body.slots, recorded_by=user.id)
+    if any(q < 0 for q in body.times.values()):
+        raise HTTPException(status_code=422, detail="quantities cannot be negative")
+    m = svc.set_times(db, medication_id=mid, times=body.times, recorded_by=user.id)
     if m is None:
         raise HTTPException(status_code=404, detail="Medication not found")
     return m

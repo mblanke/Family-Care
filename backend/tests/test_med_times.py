@@ -7,30 +7,30 @@ def _seed(db):
     return p, admin
 
 
-def test_add_med_sets_slots(db):
+def test_add_med_seeds_one_at_its_slot(db):
     p, admin = _seed(db)
     m = svc.add_med(db, person_id=p.id, name="Metformin", dose="500mg", slot="morning", recorded_by=admin.id)
-    assert m.slots == "morning"
+    assert m.times == {"morning": 1.0}
 
 
-def test_set_times_multi_in_canonical_order(db):
+def test_set_times_quantities_in_canonical_order(db):
     p, admin = _seed(db)
-    m = svc.add_med(db, person_id=p.id, name="Metformin", dose="500mg", slot="morning", recorded_by=admin.id)
-    out = svc.set_times(db, medication_id=m.id, slots=["evening", "morning"], recorded_by=admin.id)
-    assert out.slots == "morning,evening"   # canonical MED_SLOTS order, not input order
-    assert out.slot == "morning"            # primary slot = first chosen
+    m = svc.add_med(db, person_id=p.id, name="Apixaban", dose="5mg", slot="morning", recorded_by=admin.id)
+    out = svc.set_times(db, medication_id=m.id, times={"bedtime": 1, "morning": 1}, recorded_by=admin.id)
+    assert list(out.times.items()) == [("morning", 1.0), ("bedtime", 1.0)]  # morning + bedtime
+    assert out.slot == "morning"
 
 
-def test_set_times_drops_invalid_and_duplicates(db):
+def test_set_times_supports_half_and_drops_zero_and_invalid(db):
     p, admin = _seed(db)
-    m = svc.add_med(db, person_id=p.id, name="X", dose="1", slot="morning", recorded_by=admin.id)
-    out = svc.set_times(db, medication_id=m.id, slots=["noon", "noon", "bogus"], recorded_by=admin.id)
-    assert out.slots == "noon"
+    m = svc.add_med(db, person_id=p.id, name="Allopurinol", dose="300mg", slot="morning", recorded_by=admin.id)
+    out = svc.set_times(db, medication_id=m.id, times={"morning": 0.5, "noon": 0, "bogus": 2}, recorded_by=admin.id)
+    assert out.times == {"morning": 0.5}
 
 
 def test_set_times_missing_returns_none(db):
     _, admin = _seed(db)
-    assert svc.set_times(db, medication_id=999, slots=["noon"], recorded_by=admin.id) is None
+    assert svc.set_times(db, medication_id=999, times={"noon": 1}, recorded_by=admin.id) is None
 
 
 def test_resume_reactivates_a_stopped_med(db):

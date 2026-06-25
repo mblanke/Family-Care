@@ -1,6 +1,14 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.models.medication import Medication, MedicationChange, MED_SLOTS, SLOT_LABELS
+from app.models.medication import (
+    Medication, MedicationChange, MED_SLOTS, SLOT_LABELS, parse_times, format_times,
+)
+
+
+def _qty(q: float) -> str:
+    whole, half = int(q), q - int(q)
+    s = ("" if whole == 0 and half else str(whole)) + ("½" if abs(half - 0.5) < 1e-6 else "")
+    return s or str(q)
 
 _SLOT_ORDER = {s: i for i, s in enumerate(MED_SLOTS)}
 
@@ -49,7 +57,7 @@ def add_med(
         name=name,
         dose=dose,
         slot=slot,
-        slots=slot,
+        slots=format_times({slot: 1.0}),
         purpose=purpose,
         prescriber=prescriber,
         prn=prn,
@@ -116,18 +124,19 @@ def stop_med(
 
 
 def set_times(
-    db: Session, *, medication_id, slots, recorded_by
+    db: Session, *, medication_id, times, recorded_by
 ) -> Medication | None:
-    """Set the times of day a med is taken. `slots` is any iterable of slot keys;
-    invalid/duplicate values are dropped and the result is stored in canonical order."""
+    """Set how many of a med are taken at each time of day. `times` is a mapping of
+    slot key -> quantity; invalid slots and non-positive quantities are dropped and
+    the result is stored in canonical order."""
     m = db.get(Medication, medication_id)
     if m is None:
         return None
-    chosen = [s for s in MED_SLOTS if s in set(slots)]
-    m.slots = ",".join(chosen)
-    if chosen:
-        m.slot = chosen[0]
-    labels = ", ".join(SLOT_LABELS[s] for s in chosen) or "none"
+    m.slots = format_times(times)
+    kept = parse_times(m.slots)
+    if kept:
+        m.slot = next(iter(kept))  # first slot in canonical order
+    labels = ", ".join(f"{SLOT_LABELS[s]} {_qty(q)}" for s, q in kept.items()) or "none"
     _log(
         db,
         person_id=m.person_id,

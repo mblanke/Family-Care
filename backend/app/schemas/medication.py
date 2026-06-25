@@ -1,5 +1,6 @@
 from datetime import datetime, date
 from pydantic import BaseModel, ConfigDict, field_validator
+from app.models.medication import parse_times
 
 
 class MedIn(BaseModel):
@@ -28,7 +29,8 @@ class NoteIn(BaseModel):
 
 
 class TimesIn(BaseModel):
-    slots: list[str]
+    # slot key -> quantity (e.g. {"morning": 0.5, "bedtime": 1})
+    times: dict[str, float]
 
 
 class MedOut(BaseModel):
@@ -38,19 +40,19 @@ class MedOut(BaseModel):
     name: str
     dose: str
     slot: str
-    slots: list[str]
+    times: dict[str, float]
     purpose: str | None
     prescriber: str | None
     prn: bool
     active: bool
     pack_pickup: date | None
 
-    @field_validator("slots", mode="before")
+    @field_validator("times", mode="before")
     @classmethod
-    def _split_slots(cls, v):
-        # The ORM stores a comma-separated string; expose it as a list.
+    def _parse(cls, v):
+        # The ORM stores the schedule as a string in `slots`; expose {slot: qty}.
         if isinstance(v, str):
-            return [s for s in v.split(",") if s]
+            return parse_times(v)
         return v
 
 

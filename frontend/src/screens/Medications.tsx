@@ -9,7 +9,6 @@ import { notify } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/EmptyState";
@@ -22,7 +21,7 @@ interface Med {
   name: string;
   dose: string;
   slot: string;
-  slots: string[];
+  times: Record<string, number>; // slot key -> quantity
   purpose: string | null;
   prescriber: string | null;
   prn: boolean;
@@ -44,6 +43,16 @@ const SLOTS: [string, string][] = [
   ["evening", "Dinner"],
   ["bedtime", "Nighttime"],
 ];
+// Per-cell quantity choices (value -> label). Halves cover the common "½ tablet".
+const QTY_OPTIONS: [string, string][] = [
+  ["0", "–"], ["0.5", "½"], ["1", "1"], ["1.5", "1½"], ["2", "2"], ["3", "3"],
+];
+function fmtQty(n: number): string {
+  if (!n) return "0";
+  const whole = Math.floor(n);
+  const half = n - whole >= 0.5;
+  return `${whole || ""}${half ? "½" : ""}` || "0";
+}
 const EMPTY_FORM = { name: "", dose: "", slot: "morning", purpose: "", prescriber: "", reason: "" };
 
 function HistoryItem({ entry }: { entry: Change }) {
@@ -114,18 +123,21 @@ export function Medications() {
     { success: "Medication added", invalidate: [["medications"]], onDone: () => { setForm(EMPTY_FORM); setAdding(false); } },
   );
 
-  // Pillbox grid: toggle the times a med is taken, and resume a stopped med.
+  // Pillbox grid: set how many of a med are taken at each time, and resume a stopped med.
   const setTimes = useApiMutation(
-    (v: { id: number; slots: string[] }) => api.put(`/api/medications/${v.id}/times`, { slots: v.slots }),
+    (v: { id: number; times: Record<string, number> }) =>
+      api.put(`/api/medications/${v.id}/times`, { times: v.times }),
     { invalidate: [["medications"]] },
   );
   const resumeMed = useApiMutation((id: number) => api.post(`/api/medications/${id}/resume`), {
     success: "Medication resumed",
     invalidate: [["medications"]],
   });
-  function toggleTime(m: Med, slot: string) {
-    const next = m.slots.includes(slot) ? m.slots.filter((s) => s !== slot) : [...m.slots, slot];
-    setTimes.mutate({ id: m.id, slots: next });
+  function setQty(m: Med, slot: string, qty: number) {
+    const next = { ...m.times };
+    if (qty > 0) next[slot] = qty;
+    else delete next[slot];
+    setTimes.mutate({ id: m.id, times: next });
   }
 
   // Dose/stop/note are recorded verbatim — keep the simple prompt flow (the app
@@ -221,7 +233,7 @@ export function Medications() {
       ) : (
         <Card className="overflow-x-auto p-4">
           <div
-            className="grid min-w-[34rem] items-center gap-x-3 gap-y-1"
+            className="grid min-w-[36rem] items-center gap-x-3 gap-y-1"
             style={{ gridTemplateColumns: `minmax(9rem,1fr) repeat(${SLOTS.length}, auto)${isAdmin ? " auto" : ""}` }}
           >
             {/* header row */}
@@ -237,16 +249,27 @@ export function Medications() {
                   {m.name} <span className="font-normal text-muted-foreground">· {m.dose}</span>
                   {m.prn ? <span className="text-muted-foreground"> (as needed)</span> : ""}
                 </div>
-                {SLOTS.map(([key, label]) => (
-                  <div key={key} className="flex justify-center">
-                    <Checkbox
-                      checked={m.slots.includes(key)}
-                      disabled={!isAdmin || setTimes.isPending}
-                      onCheckedChange={() => toggleTime(m, key)}
-                      aria-label={`${m.name}: ${label}`}
-                    />
-                  </div>
-                ))}
+                {SLOTS.map(([key, label]) => {
+                  const qty = m.times[key] ?? 0;
+                  return (
+                    <div key={key} className="flex justify-center">
+                      {isAdmin ? (
+                        <Select value={String(qty)} onValueChange={(v) => setQty(m, key, Number(v))}>
+                          <SelectTrigger className="w-16 justify-center" aria-label={`${m.name}: ${label}`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {QTY_OPTIONS.map(([v, l]) => (
+                              <SelectItem key={v} value={v}>{l}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <span className="w-16 text-center text-big font-semibold">{qty ? fmtQty(qty) : "–"}</span>
+                      )}
+                    </div>
+                  );
+                })}
                 {isAdmin && (
                   <div className="flex justify-end gap-1">
                     <Button variant="ghost" size="sm" onClick={() => changeDose(m)} aria-label={`Change dose of ${m.name}`}>
@@ -259,6 +282,21 @@ export function Medications() {
                 )}
               </Fragment>
             ))}
+            {/* totals row */}
+            <div className="border-t-2 border-border pt-2 text-base font-bold">Total / day</div>
+            {SLOTS.map(([key]) => {
+              const colTotal = activeMeds.reduce((s, m) => s + (m.times[key] ?? 0), 0);
+              return (
+                <div key={key} className="border-t-2 border-border pt-2 text-center text-base font-bold">
+                  {colTotal ? fmtQty(colTotal) : "–"}
+                </div>
+              );
+            })}
+            {isAdmin && (
+              <div className="border-t-2 border-border pt-2 text-right text-base font-bold text-primary">
+                {fmtQty(activeMeds.reduce((s, m) => s + Object.values(m.times).reduce((a, b) => a + b, 0), 0))} pills
+              </div>
+            )}
           </div>
         </Card>
       )}
