@@ -13,5 +13,5 @@ def scan(pid: int, file: UploadFile = File(...), _=Depends(_admin)):
     candidates = med_scan.get_extractor().extract(image)
     scan_id = scan_store.stash(image)
     return {"scan_id": scan_id,
-            "candidates": [{"name": c.name, "dose": c.dose, "slot": c.slot, "prescriber": c.prescriber}
+            "candidates": [{"name": c.name, "dose": c.dose, "times": c.times, "prescriber": c.prescriber}
                            for c in candidates]}

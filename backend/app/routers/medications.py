@@ -24,7 +24,7 @@ def add(pid: int, body: MedIn, db: Session = Depends(get_db), user: User = Depen
         if not body.keep_photo:
             scan_store.discard(body.scan_id)
     return svc.add_med(db, person_id=pid, name=body.name, dose=body.dose, slot=body.slot,
-                       purpose=body.purpose, prescriber=body.prescriber, prn=body.prn,
+                       times=body.times, purpose=body.purpose, prescriber=body.prescriber, prn=body.prn,
                        reason=body.reason, recorded_by=user.id, photo_path=photo_path)
 
 

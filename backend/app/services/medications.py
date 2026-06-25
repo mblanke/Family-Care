@@ -46,18 +46,22 @@ def add_med(
     dose,
     slot,
     recorded_by,
+    times=None,
     purpose=None,
     prescriber=None,
     prn=False,
     reason=None,
     photo_path=None,
 ) -> Medication:
+    schedule = times or {slot: 1.0}
+    slots_str = format_times(schedule)
+    primary = next(iter(parse_times(slots_str)), slot)  # first slot in canonical order
     m = Medication(
         person_id=person_id,
         name=name,
         dose=dose,
-        slot=slot,
-        slots=format_times({slot: 1.0}),
+        slot=primary,
+        slots=slots_str,
         purpose=purpose,
         prescriber=prescriber,
         prn=prn,
@@ -69,7 +73,7 @@ def add_med(
         person_id=person_id,
         medication_id=m.id,
         change_type="added",
-        summary=f"Started {name} {dose} ({slot})",
+        summary=f"Started {name} {dose} ({primary})",
         reason=reason,
         recorded_by=recorded_by,
         photo_path=photo_path,

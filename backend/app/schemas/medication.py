@@ -7,6 +7,7 @@ class MedIn(BaseModel):
     name: str
     dose: str
     slot: str = "morning"
+    times: dict[str, float] | None = None  # optional full schedule {slot: qty}; falls back to {slot: 1}
     purpose: str | None = None
     prescriber: str | None = None
     prn: bool = False
