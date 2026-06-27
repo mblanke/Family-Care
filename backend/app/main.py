@@ -43,11 +43,16 @@ app.include_router(voice.router)
 def healthz():
     return {"status": "ok"}
 
-_STATIC = os.path.join(os.path.dirname(__file__), "..", "static")
+_STATIC = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "static"))
 if os.path.isdir(_STATIC):
     app.mount("/assets", StaticFiles(directory=os.path.join(_STATIC, "assets")), name="assets")
 
     @app.get("/{full_path:path}")
     def spa(full_path: str):
-        # serve index.html for any non-API path so client-side routing works
+        # Serve real root-level build files (sw.js, registerSW.js, manifest.webmanifest,
+        # icons, …) when they exist — the service worker MUST be returned as JS at root or
+        # push/PWA install silently break. Fall back to index.html for client-side routes.
+        candidate = os.path.abspath(os.path.join(_STATIC, full_path))
+        if full_path and candidate.startswith(_STATIC + os.sep) and os.path.isfile(candidate):
+            return FileResponse(candidate)
         return FileResponse(os.path.join(_STATIC, "index.html"))
