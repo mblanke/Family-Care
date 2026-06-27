@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { notify } from "../lib/toast";
 import type { Person } from "../lib/people";
-import type { TodayData, Note } from "./types";
+import type { TodayData, Note, CareFeed } from "./types";
 
 export const keys = {
   people: ["people"] as const,
@@ -20,6 +20,8 @@ export const keys = {
   notes: (pid: number) => ["notes", pid] as const,
   bills: ["bills"] as const,
   medPickups: ["medPickups"] as const,
+  careFeed: ["careFeed"] as const,
+  medAdmin: (personId: number) => ["medAdmin", personId] as const,
 };
 
 export function usePeople() {
@@ -28,6 +30,16 @@ export function usePeople() {
 
 export function useToday() {
   return useQuery({ queryKey: keys.today, queryFn: () => api.get<TodayData>("/api/today") });
+}
+
+/** The proactive "needs attention" feed. Refetches periodically so a slot crossing its
+ *  ready hour (or a pill getting checked off) shows up without a manual reload. */
+export function useCareFeed() {
+  return useQuery({
+    queryKey: keys.careFeed,
+    queryFn: () => api.get<CareFeed>("/api/care/feed"),
+    refetchInterval: 5 * 60 * 1000,
+  });
 }
 
 /** Map of person id → person, for tinting cards with the right identity color. */

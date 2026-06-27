@@ -13,6 +13,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PersonBadge } from "../components/PersonBadge";
 import { StatCard } from "@/components/StatCard";
+import { CareFeed } from "@/components/CareFeed";
+import { TalkToBoard } from "@/components/TalkToBoard";
+import { EnablePushButton } from "@/components/EnablePushButton";
 import { staggerContainer, fadeUpItem } from "@/lib/motion";
 
 function greetingFor(hour: number): string {
@@ -21,7 +24,7 @@ function greetingFor(hour: number): string {
   return "Good evening";
 }
 
-export function Today({ onOpenNotes }: { onOpenNotes?: () => void } = {}) {
+export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; onNavigate?: (tab: string) => void } = {}) {
   const { data, isLoading } = useToday();
   const { map } = usePeopleMap();
   const now = useNow();
@@ -43,12 +46,19 @@ export function Today({ onOpenNotes }: { onOpenNotes?: () => void } = {}) {
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      <header>
-        <p className="text-base font-semibold text-muted-foreground">{greetingFor(now.getHours())}</p>
-        <h2 className="font-display text-huge font-bold leading-tight">{dateLine}</h2>
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-base font-semibold text-muted-foreground">{greetingFor(now.getHours())}</p>
+          <h2 className="font-display text-huge font-bold leading-tight">{dateLine}</h2>
+        </div>
+        <EnablePushButton />
       </header>
 
       <NextUp appt={next} person={next?.person_id != null ? map.get(next.person_id) : undefined} now={now} />
+
+      <CareFeed onNavigate={onNavigate ?? (tab => { if (tab === "notes") onOpenNotes?.(); })} />
+
+      <TalkToBoard />
 
       <motion.div
         variants={staggerContainer}

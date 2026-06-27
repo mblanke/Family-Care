@@ -10,3 +10,5 @@ from app.models.contact import Contact  # noqa: F401
 from app.models.note import Note  # noqa: F401
 from app.models.bill import Bill  # noqa: F401
 from app.models.med_pickup import MedPickup  # noqa: F401
+from app.models.med_admin import MedAdministration  # noqa: F401
+from app.models.push import PushSubscription, NudgeSend  # noqa: F401

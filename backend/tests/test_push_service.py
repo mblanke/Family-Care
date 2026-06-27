@@ -1,0 +1,72 @@
+from contextlib import contextmanager
+from types import SimpleNamespace
+from unittest.mock import patch
+from app.config import get_settings
+from app.services import push, auth
+from app.models.push import PushSubscription
+
+
+@contextmanager
+def push_on():
+    """Enable push for a test (the real keys live in the root .env, not loaded under pytest)."""
+    s = get_settings()
+    with patch.object(s, "vapid_public_key", "BPpub"), \
+         patch.object(s, "vapid_private_key", "x3LIhGvjfClEKVYG2naJkRj1N1iAT1rwz4dCvS3jzLw"):
+        yield
+
+
+def _user(db):
+    return auth.create_user(db, username="u", password="p", display_name="U", role="parent")
+
+
+def _sub(db, user_id, endpoint="https://push.example/abc"):
+    return push.register(db, user_id=user_id, endpoint=endpoint, p256dh="pk", auth="ak",
+                         user_agent="iPad")
+
+
+def test_register_upserts_by_endpoint(db):
+    u = _user(db)
+    _sub(db, u.id)
+    _sub(db, u.id)  # same endpoint again
+    assert db.query(PushSubscription).count() == 1
+
+
+def test_unregister(db):
+    u = _user(db)
+    _sub(db, u.id)
+    assert push.unregister(db, endpoint="https://push.example/abc") is True
+    assert push.unregister(db, endpoint="https://push.example/abc") is False
+
+
+def test_broadcast_sends_and_counts(db):
+    u = _user(db)
+    _sub(db, u.id, "https://push.example/a")
+    _sub(db, u.id, "https://push.example/b")
+    with push_on(), patch("pywebpush.webpush") as wp:
+        sent = push.broadcast(db, payload={"title": "hi", "body": "x"})
+    assert sent == 2 and wp.call_count == 2
+
+
+def test_send_prunes_dead_subscription_on_410(db):
+    from pywebpush import WebPushException
+    u = _user(db)
+    s = _sub(db, u.id)
+    err = WebPushException("gone")
+    err.response = SimpleNamespace(status_code=410)
+    with patch("pywebpush.webpush", side_effect=err):
+        ok = push.send_web_push(db, s, {"title": "x", "body": "y"})
+    assert ok is False
+    assert db.query(PushSubscription).count() == 0  # pruned
+
+
+def test_send_counts_failure_without_pruning_on_500(db):
+    from pywebpush import WebPushException
+    u = _user(db)
+    s = _sub(db, u.id)
+    err = WebPushException("server error")
+    err.response = SimpleNamespace(status_code=500)
+    with patch("pywebpush.webpush", side_effect=err):
+        ok = push.send_web_push(db, s, {"title": "x", "body": "y"})
+    assert ok is False
+    assert db.query(PushSubscription).count() == 1  # kept
+    assert db.query(PushSubscription).first().failure_count == 1

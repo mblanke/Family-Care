@@ -67,3 +67,18 @@ export interface PersonApi {
   slug: string;
   color: string;
 }
+export type NudgeKind =
+  | "meds_due" | "ride_tomorrow" | "bp_out_of_range" | "bp_stale"
+  | "bill_due" | "pickup_due" | "note_unack";
+export interface Nudge {
+  key: string;
+  kind: NudgeKind;
+  title: string;
+  body: string;
+  priority: number;
+  person_id: number | null;
+  deep_link: string | null;
+}
+export interface CareFeed { nudges: Nudge[]; }
+export interface SlotStatus { slot: string; due: boolean; taken: boolean; }
+export interface DayAdmin { on: string; slots: SlotStatus[]; }

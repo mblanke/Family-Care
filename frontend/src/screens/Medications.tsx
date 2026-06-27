@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/EmptyState";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScanReview } from "../admin/ScanReview";
+import { PillboxToday } from "@/components/PillboxToday";
 import type { MedPickup } from "../api/types";
 
 interface Med {
@@ -186,6 +187,8 @@ export function Medications() {
       <p className="text-base italic text-muted-foreground">
         A personal record to share with your doctor or pharmacist — not medical advice.
       </p>
+
+      {selected != null && <PillboxToday personId={selected} />}
 
       {isAdmin && selected != null && (
         <Card className="flex max-w-xl flex-col gap-3 p-5">

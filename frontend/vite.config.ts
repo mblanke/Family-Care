@@ -10,7 +10,13 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      // injectManifest lets us own the service worker (src/sw.ts) so it can handle Web Push
+      // 'push' / 'notificationclick' events, while vite-plugin-pwa still injects precaching.
+      strategies: "injectManifest",
+      srcDir: "src",
+      filename: "sw.ts",
       registerType: "autoUpdate",
+      injectManifest: { globPatterns: ["**/*.{js,css,html,woff,woff2,png,svg,ico}"] },
       manifest: {
         name: "Home Board",
         short_name: "Home Board",

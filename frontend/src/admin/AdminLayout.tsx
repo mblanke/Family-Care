@@ -110,7 +110,12 @@ export function AdminLayout() {
 
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-5xl">
-          {tab === "today" && <Today onOpenNotes={() => setTab("notes")} />}
+          {tab === "today" && (
+            <Today
+              onOpenNotes={() => setTab("notes")}
+              onNavigate={(t) => { if (TABS.some((x) => x.id === t)) setTab(t as Tab); }}
+            />
+          )}
           {tab === "schedule" && (
             <>
               <Schedule canEdit />

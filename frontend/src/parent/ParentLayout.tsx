@@ -33,7 +33,12 @@ export function ParentLayout() {
     <div className="flex h-full flex-col">
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl">
-          {tab === "today" && <Today onOpenNotes={() => setTab("notes")} />}
+          {tab === "today" && (
+            <Today
+              onOpenNotes={() => setTab("notes")}
+              onNavigate={(t) => { if (TABS.some((x) => x.id === t)) setTab(t as Tab); }}
+            />
+          )}
           {tab === "todo" && <TodoScreen />}
           {tab === "grocery" && <GroceryScreen />}
           {tab === "meds" && <Medications />}
