@@ -19,7 +19,7 @@ def _user(db):
     return auth.create_user(db, username="u", password="p", display_name="U", role="parent")
 
 
-def _sub(db, user_id, endpoint="https://push.example/abc"):
+def _sub(db, user_id, endpoint="https://web.push.apple.com/abc"):
     return push.register(db, user_id=user_id, endpoint=endpoint, p256dh="pk", auth="ak",
                          user_agent="iPad")
 
@@ -34,14 +34,28 @@ def test_register_upserts_by_endpoint(db):
 def test_unregister(db):
     u = _user(db)
     _sub(db, u.id)
-    assert push.unregister(db, endpoint="https://push.example/abc") is True
-    assert push.unregister(db, endpoint="https://push.example/abc") is False
+    assert push.unregister(db, endpoint="https://web.push.apple.com/abc") is True
+    assert push.unregister(db, endpoint="https://web.push.apple.com/abc") is False
+
+
+def test_register_rejects_ssrf_endpoints(db):
+    u = _user(db)
+    for bad in ("http://web.push.apple.com/x",       # not https
+                "https://localhost:8000/internal",   # internal host
+                "https://169.254.169.254/latest",    # link-local metadata
+                "https://evil.example.com/x"):        # not a push provider
+        try:
+            push.register(db, user_id=u.id, endpoint=bad, p256dh="pk", auth="ak", user_agent="x")
+            assert False, f"expected rejection for {bad}"
+        except push.InvalidEndpoint:
+            pass
+    assert db.query(PushSubscription).count() == 0  # nothing persisted
 
 
 def test_broadcast_sends_and_counts(db):
     u = _user(db)
-    _sub(db, u.id, "https://push.example/a")
-    _sub(db, u.id, "https://push.example/b")
+    _sub(db, u.id, "https://web.push.apple.com/a")
+    _sub(db, u.id, "https://fcm.googleapis.com/fcm/send/b")
     with push_on(), patch("pywebpush.webpush") as wp:
         sent = push.broadcast(db, payload={"title": "hi", "body": "x"})
     assert sent == 2 and wp.call_count == 2

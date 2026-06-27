@@ -30,7 +30,7 @@ def test_dispatch_records_and_dedupes(db):
 def test_dispatch_delivers_to_a_subscription(db):
     from app.services import push
     u, _ = _due_med(db)
-    push.register(db, user_id=u.id, endpoint="https://push.example/a", p256dh="pk", auth="ak",
+    push.register(db, user_id=u.id, endpoint="https://web.push.apple.com/a", p256dh="pk", auth="ak",
                   user_agent="iPad")
     with push_on(), patch("pywebpush.webpush") as wp:
         result = care_dispatch.dispatch(db, now=NOW, today=NOW.date())

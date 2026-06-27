@@ -39,7 +39,7 @@ def _login(c, u):
     c.post("/api/auth/login", json={"username": u, "password": "pw"})
 
 
-SUB = {"endpoint": "https://push.example/abc", "keys": {"p256dh": "pk", "auth": "ak"}}
+SUB = {"endpoint": "https://web.push.apple.com/abc", "keys": {"p256dh": "pk", "auth": "ak"}}
 
 
 def test_vapid_key_served(env):
@@ -63,6 +63,12 @@ def test_unsubscribe(env):
     with push_on(), patch("pywebpush.webpush") as wp:
         r = env.post("/api/push/test")
     assert r.json()["sent"] == 0 and not wp.called
+
+
+def test_subscribe_rejects_ssrf_endpoint(env):
+    _login(env, "mom")
+    bad = {"endpoint": "https://localhost:8000/internal", "keys": {"p256dh": "pk", "auth": "ak"}}
+    assert env.post("/api/push/subscribe", json=bad).status_code == 422
 
 
 def test_care_run_is_admin_only(env):

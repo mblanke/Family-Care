@@ -5,6 +5,7 @@ path, and so tests can mock a single seam (`pywebpush.webpush`)."""
 import json
 import logging
 from datetime import datetime, UTC
+from urllib.parse import urlparse
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,6 +16,35 @@ from app.models.user import User
 
 log = logging.getLogger("familyhub.push")
 
+# SSRF guard: `endpoint` is a URL the browser hands us and the scheduler later POSTs to on a
+# timer. Without this, an authenticated client (or XSS in the PWA) could register an endpoint
+# pointing at an internal address and turn the server into an SSRF probe. Accept only real Web
+# Push provider hosts over https. Allowlisting public providers also rules out loopback/RFC1918
+# hosts (none of these resolve privately), so no per-request DNS check is needed.
+_PUSH_HOST_SUFFIXES = (
+    "fcm.googleapis.com",                 # Chrome / Android (FCM)
+    "android.googleapis.com",             # legacy GCM/FCM
+    "updates.push.services.mozilla.com",  # Firefox
+    "push.services.mozilla.com",
+    "notify.windows.com",                 # Edge / Windows (*.notify.windows.com)
+    "web.push.apple.com",                 # Safari / iOS — the iPads
+    "push.apple.com",
+)
+
+
+class InvalidEndpoint(ValueError):
+    pass
+
+
+def validate_endpoint(endpoint: str) -> None:
+    """Raise InvalidEndpoint unless `endpoint` is https on a known Web Push provider host."""
+    u = urlparse(endpoint or "")
+    if u.scheme != "https":
+        raise InvalidEndpoint("push endpoint must use https")
+    host = (u.hostname or "").lower().rstrip(".")
+    if not host or not any(host == s or host.endswith("." + s) for s in _PUSH_HOST_SUFFIXES):
+        raise InvalidEndpoint(f"push endpoint host not allowed: {host or '(none)'}")
+
 
 def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
@@ -24,6 +54,7 @@ def register(
     db: Session, *, user_id: int, endpoint: str, p256dh: str, auth: str, user_agent: str | None
 ) -> PushSubscription:
     """Upsert by endpoint — re-subscribing the same device refreshes its keys, never dupes."""
+    validate_endpoint(endpoint)  # reject SSRF-y endpoints before they ever reach the DB
     sub = db.scalar(select(PushSubscription).where(PushSubscription.endpoint == endpoint))
     if sub is None:
         sub = PushSubscription(user_id=user_id, endpoint=endpoint, p256dh=p256dh, auth=auth,
@@ -59,6 +90,11 @@ def send_web_push(db: Session, sub: PushSubscription, payload: dict) -> bool:
     (the browser dropped it) and counts other failures without raising."""
     from pywebpush import webpush, WebPushException
     s = get_settings()
+    try:
+        validate_endpoint(sub.endpoint)  # re-check at send time (allowlist may have shrunk)
+    except InvalidEndpoint:
+        log.warning("refusing to send to disallowed endpoint on sub %s", sub.id)
+        return False
     try:
         webpush(
             subscription_info={

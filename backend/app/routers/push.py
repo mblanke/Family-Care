@@ -24,14 +24,17 @@ def subscribe(
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ):
-    svc.register(
-        db,
-        user_id=user.id,
-        endpoint=body.endpoint,
-        p256dh=body.keys.p256dh,
-        auth=body.keys.auth,
-        user_agent=request.headers.get("user-agent"),
-    )
+    try:
+        svc.register(
+            db,
+            user_id=user.id,
+            endpoint=body.endpoint,
+            p256dh=body.keys.p256dh,
+            auth=body.keys.auth,
+            user_agent=request.headers.get("user-agent"),
+        )
+    except svc.InvalidEndpoint as e:
+        raise HTTPException(422, str(e))
 
 
 @router.post("/unsubscribe", status_code=204)
