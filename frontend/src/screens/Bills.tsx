@@ -7,7 +7,10 @@ import { keys, useApiMutation } from "@/api/hooks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -36,6 +39,12 @@ function dayLabel(b: Bill): string {
   return start;
 }
 
+// Format an ISO date (YYYY-MM-DD) as "Jul 20" without timezone drift.
+function shortDate(iso: string): string {
+  const [, m, d] = iso.split("-").map(Number);
+  return `${MONTH_NAMES[m - 1].slice(0, 3)} ${d}`;
+}
+
 const EMPTY_FORM = {
   name: "",
   holder: "",
@@ -49,15 +58,30 @@ function BillCard({
   bill,
   isAdmin,
   onDelete,
+  onTogglePaid,
+  busy,
 }: {
   bill: Bill;
   isAdmin: boolean;
   onDelete: (b: Bill) => void;
+  onTogglePaid: (b: Bill, paid: boolean) => void;
+  busy: boolean;
 }) {
   return (
-    <Card className="flex flex-col gap-2 p-4">
+    <Card className={cn("flex flex-col gap-2 p-4", bill.paid && "bg-confirm/5")}>
       <div className="flex items-center gap-3">
+        {isAdmin && (
+          <Checkbox
+            checked={bill.paid}
+            disabled={busy}
+            onCheckedChange={(v) => onTogglePaid(bill, v === true)}
+            aria-label={`Mark ${bill.name} paid`}
+          />
+        )}
         <span className="flex-1 text-big font-bold">{bill.name}</span>
+        {bill.paid && (
+          <Badge className="border-confirm/40 bg-confirm/15 text-confirm">Paid</Badge>
+        )}
         {isAdmin && (
           <Button
             variant="ghost"
@@ -77,6 +101,11 @@ function BillCard({
         {bill.cadence === "annual" && bill.month != null
           ? ` of ${MONTH_NAMES[bill.month - 1]}`
           : ""}
+        {bill.paid && (
+          <span className="text-muted-foreground">
+            {" "}· paid until {shortDate(bill.next_due)}
+          </span>
+        )}
       </p>
     </Card>
   );
@@ -116,6 +145,15 @@ export function Bills() {
     onDone: () => setToDelete(null),
   });
 
+  const markPaid = useApiMutation(
+    ({ bill, paid }: { bill: Bill; paid: boolean }) =>
+      api.post(`/api/bills/${bill.id}/paid`, { paid }),
+    {
+      success: ({ paid }) => (paid ? "Marked paid" : "Marked unpaid"),
+      invalidate: [keys.bills, keys.today],
+    },
+  );
+
   const canSubmit =
     !!form.name && !!form.due_day_start && (form.cadence !== "annual" || !!form.month);
 
@@ -142,7 +180,14 @@ export function Bills() {
       {list && list.length > 0 && (
         <div className="flex flex-col gap-3">
           {list.map((b) => (
-            <BillCard key={b.id} bill={b} isAdmin={isAdmin} onDelete={setToDelete} />
+            <BillCard
+              key={b.id}
+              bill={b}
+              isAdmin={isAdmin}
+              onDelete={setToDelete}
+              onTogglePaid={(bill, paid) => markPaid.mutate({ bill, paid })}
+              busy={markPaid.isPending}
+            />
           ))}
         </div>
       )}

@@ -61,10 +61,24 @@ def day_label(bill: Bill) -> str:
     return s
 
 
+def is_paid(bill: Bill, today: date) -> bool:
+    """True when the bill has been checked off for its current (upcoming) due cycle."""
+    return bill.paid_through is not None and bill.paid_through >= next_due(bill, today)
+
+
+def set_paid(db: Session, bill_id: int, paid: bool, *, today: date) -> Bill | None:
+    b = db.get(Bill, bill_id)
+    if b is None:
+        return None
+    b.paid_through = next_due(b, today) if paid else None
+    db.commit(); db.refresh(b)
+    return b
+
+
 def due_soon(db: Session, *, today: date, within_days: int = 7) -> list[dict]:
     out = []
     for b in list_bills(db):
-        if not b.active:
+        if not b.active or is_paid(b, today):
             continue
         nd = next_due(b, today)
         if 0 <= (nd - today).days <= within_days:

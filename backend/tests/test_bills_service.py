@@ -43,6 +43,25 @@ def test_due_soon_excludes_inactive(db):
     assert "InactiveSoon" not in names
 
 
+def test_set_paid_marks_current_cycle_and_resets_next(db):
+    b = bills.create(db, name="Hydro", cadence="monthly", due_day_start=20)
+    today = date(2026, 6, 1)
+    assert bills.is_paid(b, today) is False
+    bills.set_paid(db, b.id, True, today=today)
+    assert bills.is_paid(b, today) is True               # June 20 cycle is paid
+    assert bills.is_paid(b, date(2026, 6, 21)) is False  # next cycle (July) is unpaid again
+    bills.set_paid(db, b.id, False, today=today)          # unmark
+    assert bills.is_paid(b, today) is False
+
+
+def test_due_soon_excludes_paid(db):
+    b = bills.create(db, name="Soon", cadence="monthly", due_day_start=26)
+    today = date(2026, 6, 22)
+    assert any(d["name"] == "Soon" for d in bills.due_soon(db, today=today, within_days=7))
+    bills.set_paid(db, b.id, True, today=today)
+    assert not any(d["name"] == "Soon" for d in bills.due_soon(db, today=today, within_days=7))
+
+
 def test_due_soon_window_boundary_inclusive(db):
     # next_due for due_day_start=8 from today=2026-06-01 is 2026-06-08, delta=7 (within_days)
     bills.create(db, name="OnBoundary", cadence="monthly", due_day_start=8)

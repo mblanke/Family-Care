@@ -51,6 +51,29 @@ def test_admin_crud_and_parent_readonly(env):
     assert env.post("/api/bills", json={"name": "X", "cadence": "monthly", "due_day_start": 1}).status_code == 403
 
 
+def test_mark_paid_toggle_admin_only(env):
+    _login(env, "admin")
+    r = env.post("/api/bills", json={"name": "Hydro", "cadence": "monthly", "due_day_start": 20})
+    assert r.status_code == 200
+    body = r.json()
+    bid = body["id"]
+    assert body["paid"] is False
+    assert "next_due" in body
+    pr = env.post(f"/api/bills/{bid}/paid", json={"paid": True})
+    assert pr.status_code == 200
+    assert pr.json()["paid"] is True
+    got = [b for b in env.get("/api/bills").json() if b["id"] == bid][0]
+    assert got["paid"] is True
+    # parent role cannot mark paid
+    env.post("/api/auth/logout"); _login(env, "mom")
+    assert env.post(f"/api/bills/{bid}/paid", json={"paid": False}).status_code == 403
+
+
+def test_mark_paid_404(env):
+    _login(env, "admin")
+    assert env.post("/api/bills/9999/paid", json={"paid": True}).status_code == 404
+
+
 def test_bad_cadence_422(env):
     _login(env, "admin")
     assert env.post("/api/bills", json={"name": "X", "cadence": "weekly", "due_day_start": 1}).status_code == 422
