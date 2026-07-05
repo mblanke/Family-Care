@@ -66,6 +66,9 @@ export function PillboxToday({ personId }: { personId: number }) {
       <p className="text-base text-muted-foreground">Tap each one once you've taken it.</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {slots.map((s) => {
+          // Deliberately NOT disabled while a request is in flight: the flip is
+          // optimistic and the server mark/unmark endpoints are idempotent, so
+          // a double-tap can't double-record.
           return (
             <button
               key={s.slot}

@@ -22,10 +22,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
   useEffect(() => { void refresh(); }, []);
 
-  async function login(username: string, password: string) {
-    await api.post("/api/auth/login", { username, password }); await refresh();
+  // The SW keeps a NetworkFirst copy of GET /api/* responses (offline mode).
+  // That cache is keyed by URL only, so on a shared tablet a role change could
+  // serve one user's cached data to the next — drop it at every session edge.
+  async function clearApiCache() {
+    try { await caches.delete("api-cache"); } catch { /* no Cache Storage (http, old browser) */ }
   }
-  async function logout() { await api.post("/api/auth/logout"); setUser(null); }
+
+  async function login(username: string, password: string) {
+    await api.post("/api/auth/login", { username, password });
+    await clearApiCache();
+    await refresh();
+  }
+  async function logout() {
+    await api.post("/api/auth/logout");
+    await clearApiCache();
+    setUser(null);
+  }
 
   return <Ctx.Provider value={{ user, displayName, loading, login, logout, refresh }}>{children}</Ctx.Provider>;
 }

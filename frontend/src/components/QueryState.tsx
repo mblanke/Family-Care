@@ -1,31 +1,10 @@
-// Unified read-state wrapper: skeleton while loading, a directive retry card on
-// failure, children once data lands. Replaces the old `data ?? []` pattern that
-// silently rendered an empty (or forever-loading) screen when a request failed.
-import type { ReactNode } from "react";
+// Shared read-state pieces: a calm skeleton while loading and a directive
+// retry card on failure. Screens branch on isLoading/isError inline and render
+// these — replacing the old `data ?? []` pattern that silently showed an empty
+// (or forever-loading) screen when a request failed.
 import { CloudOff, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-
-type QueryLike<T> = {
-  data: T | undefined;
-  isLoading: boolean;
-  isError: boolean;
-  refetch: () => void;
-};
-
-export function QueryState<T>({
-  query,
-  skeleton,
-  children,
-}: {
-  query: QueryLike<T>;
-  skeleton?: ReactNode;
-  children: (data: T) => ReactNode;
-}) {
-  if (query.isLoading) return <>{skeleton ?? <ListSkeleton />}</>;
-  if (query.isError || query.data === undefined) return <ErrorState onRetry={query.refetch} />;
-  return <>{children(query.data)}</>;
-}
 
 /** Shared default loading shape — three calm card-sized blocks. */
 export function ListSkeleton({ rows = 3 }: { rows?: number }) {

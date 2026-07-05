@@ -9,9 +9,8 @@ import { formatRelative } from "../lib/format";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "../components/EmptyState";
-import { ErrorState } from "@/components/QueryState";
+import { ErrorState, ListSkeleton } from "@/components/QueryState";
 
 export function Notes() {
   const { user } = useAuth();
@@ -35,7 +34,7 @@ export function Notes() {
           <Send /> Post note
         </Button>
       </Card>
-      {isLoading && <Skeleton className="h-24 w-full rounded-2xl" />}
+      {isLoading && <ListSkeleton rows={2} />}
       {isError && <ErrorState onRetry={refetch} />}
       {!isLoading && !isError && (notes?.length ?? 0) === 0 && (
         <EmptyState icon={NotebookPen} title="No notes yet" hint="Notes you leave here are shared with the family." />
