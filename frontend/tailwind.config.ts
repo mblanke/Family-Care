@@ -41,6 +41,25 @@ export default {
         danger: { DEFAULT: "hsl(var(--destructive))", foreground: "hsl(var(--destructive-foreground))" },
         dad: "hsl(var(--dad))",
         mom: "hsl(var(--mom))",
+
+        // Daylight Board domain tints (bg / border / ink triplets, see index.css).
+        tint: {
+          appt: "hsl(var(--tint-appt))",
+          "appt-border": "hsl(var(--tint-appt-border))",
+          "appt-ink": "hsl(var(--tint-appt-ink))",
+          med: "hsl(var(--tint-med))",
+          "med-border": "hsl(var(--tint-med-border))",
+          "med-ink": "hsl(var(--tint-med-ink))",
+          bill: "hsl(var(--tint-bill))",
+          "bill-border": "hsl(var(--tint-bill-border))",
+          "bill-ink": "hsl(var(--tint-bill-ink))",
+          fete: "hsl(var(--tint-fete))",
+          "fete-border": "hsl(var(--tint-fete-border))",
+          "fete-ink": "hsl(var(--tint-fete-ink))",
+          note: "hsl(var(--tint-note))",
+          "note-border": "hsl(var(--tint-note-border))",
+          "note-ink": "hsl(var(--tint-note-ink))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",

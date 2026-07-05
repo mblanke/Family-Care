@@ -4,8 +4,10 @@
 
 @layer base {
   :root {
-    /* ---- Bright Care palette (shadcn HSL token convention) ---- */
-    --background: 40 33% 97%; /* warm off-white canvas */
+    /* ---- Daylight Board palette (shadcn HSL token convention) ----
+       Cool sky-tinted ground; domains own a tint family (recognition before
+       reading), and the Next-up hero tracks the real time of day. */
+    --background: 197 33% 95%; /* pale sky canvas */
     --foreground: 215 19% 11%; /* near-black ink, AA on white */
 
     --card: 0 0% 100%; /* pure-white surfaces */
@@ -16,13 +18,13 @@
     --primary: 193 84% 30%; /* confident teal (brand/action) — AA white text */
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 40 24% 93%; /* soft warm neutral for secondary buttons */
+    --secondary: 199 26% 92%; /* soft cool neutral for secondary buttons */
     --secondary-foreground: 215 19% 14%;
 
-    --muted: 40 24% 93%;
+    --muted: 199 26% 92%;
     --muted-foreground: 215 12% 38%; /* readable gray, AA on white & muted */
 
-    --accent: 40 24% 91%; /* subtle hover surface (shadcn ghost/hover) */
+    --accent: 199 28% 89%; /* subtle hover surface (shadcn ghost/hover) */
     --accent-foreground: 215 19% 14%;
 
     --highlight: 22 92% 52%; /* warm amber/coral — sparing highlights */
@@ -34,13 +36,33 @@
     --destructive: 0 72% 42%; /* clear danger red */
     --destructive-foreground: 0 0% 100%;
 
-    --border: 40 16% 86%; /* soft warm border */
-    --input: 40 16% 84%;
+    --border: 199 26% 85%; /* soft cool border */
+    --input: 199 22% 82%;
     --ring: 193 88% 38%; /* visible focus ring (brand-tinted) */
 
     /* Person identity tokens (always paired with the name) */
     --dad: 216 88% 52%;
     --mom: 265 90% 70%;
+
+    /* Domain tints: bg / border / ink triplets. Colour is always paired with
+       an icon + label — the tint is for recognition, never the only signal. */
+    /* appt/rides = blue (going places) · meds = sky · bills = green (matches
+       the month view + "paid") · fete = birthday amber · notes = plum */
+    --tint-appt: 216 55% 95%;
+    --tint-appt-border: 216 45% 84%;
+    --tint-appt-ink: 216 62% 40%;
+    --tint-med: 193 48% 93%;
+    --tint-med-border: 193 42% 79%;
+    --tint-med-ink: 193 78% 27%;
+    --tint-bill: 142 40% 94%;
+    --tint-bill-border: 142 32% 79%;
+    --tint-bill-ink: 142 55% 26%;
+    --tint-fete: 38 78% 93%;
+    --tint-fete-border: 38 60% 76%;
+    --tint-fete-ink: 30 72% 34%;
+    --tint-note: 265 45% 95%;
+    --tint-note-border: 265 35% 85%;
+    --tint-note-ink: 265 42% 42%;
 
     --radius: 1rem; /* friendly, rounded 2026 shape */
   }
@@ -88,6 +110,23 @@
     /* Person identity tokens — lightened to hold up on dark surfaces */
     --dad: 216 88% 65%;
     --mom: 265 90% 78%;
+
+    /* Domain tints, night versions — deep-tinted panels, lifted inks */
+    --tint-appt: 216 35% 16%;
+    --tint-appt-border: 216 30% 30%;
+    --tint-appt-ink: 216 75% 74%;
+    --tint-med: 193 38% 14%;
+    --tint-med-border: 193 34% 28%;
+    --tint-med-ink: 193 58% 66%;
+    --tint-bill: 142 26% 13%;
+    --tint-bill-border: 142 22% 26%;
+    --tint-bill-ink: 142 42% 62%;
+    --tint-fete: 38 36% 13%;
+    --tint-fete-border: 38 34% 27%;
+    --tint-fete-ink: 38 68% 64%;
+    --tint-note: 265 28% 16%;
+    --tint-note-border: 265 24% 31%;
+    --tint-note-ink: 265 50% 78%;
   }
 
   /* Base font size; the one-tap toggle adds .text-large to <html> to bump the
@@ -137,5 +176,22 @@
       transition-duration: 0.001ms !important;
       scroll-behavior: auto !important;
     }
+  }
+}
+
+@layer components {
+  /* The Daylight hero: the Next-up card wears the sky for the current part of
+     day — sunrise, clear noon, dusk, night. Orientation, not decoration. */
+  .hero-morning {
+    background-image: linear-gradient(150deg, #ffd9a0 0%, #f9b87f 20%, #6db8cc 62%, #0c718d 100%);
+  }
+  .hero-afternoon {
+    background-image: linear-gradient(160deg, #d6ecf3 0%, #8cc7d8 42%, #1d7f9c 100%);
+  }
+  .hero-evening {
+    background-image: linear-gradient(150deg, #f9c789 0%, #e88f6a 28%, #66629e 68%, #2c3564 100%);
+  }
+  .hero-night {
+    background-image: linear-gradient(160deg, #33456e 0%, #1d2b4c 55%, #0f1830 100%);
   }
 }

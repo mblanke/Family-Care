@@ -20,6 +20,27 @@ const ICONS: Record<NudgeKind, LucideIcon> = {
   note_unack: NotebookPen,
 };
 
+// Daylight Board domain tints. BP stays untinted on purpose — clinical
+// neutrality means no colour suggesting good or bad about a reading.
+const CARD_TINT: Record<NudgeKind, string> = {
+  meds_due: "border-tint-med-border bg-tint-med",
+  pickup_due: "border-tint-med-border bg-tint-med",
+  ride_tomorrow: "border-tint-appt-border bg-tint-appt",
+  bill_due: "border-tint-bill-border bg-tint-bill",
+  bp_out_of_range: "",
+  bp_stale: "",
+  note_unack: "border-tint-note-border bg-tint-note",
+};
+const ICON_TINT: Record<NudgeKind, string> = {
+  meds_due: "bg-card/70 text-tint-med-ink",
+  pickup_due: "bg-card/70 text-tint-med-ink",
+  ride_tomorrow: "bg-card/70 text-tint-appt-ink",
+  bill_due: "bg-card/70 text-tint-bill-ink",
+  bp_out_of_range: "bg-muted text-muted-foreground",
+  bp_stale: "bg-muted text-muted-foreground",
+  note_unack: "bg-card/70 text-tint-note-ink",
+};
+
 // Tab ids the parent/admin layouts understand. deep_link looks like "/?tab=meds".
 function tabFromLink(link: string | null): string | null {
   if (!link) return null;
@@ -49,7 +70,10 @@ export function CareFeed({ onNavigate }: { onNavigate?: (tab: string) => void })
       className="flex flex-col gap-3"
       aria-label="Needs attention"
     >
-      <h3 className="font-display text-big font-bold">Needs attention</h3>
+      <div>
+        <p className="text-sm font-bold uppercase tracking-widest text-primary">Right now</p>
+        <h3 className="font-display text-big font-bold">Needs attention</h3>
+      </div>
       {urgent.map((n) => (
         <NudgeCard key={n.key} nudge={n} person={n.person_id != null ? map.get(n.person_id) : undefined} onNavigate={onNavigate} />
       ))}
@@ -78,9 +102,9 @@ function NudgeCard({
 
   const inner = (
     <Card
-      className={`flex items-center gap-4 p-4 ${urgent ? "border-l-4 border-l-primary" : ""}`}
+      className={`flex items-center gap-4 p-4 ${CARD_TINT[nudge.kind] ?? ""} ${urgent ? "border-l-4 border-l-primary" : ""}`}
     >
-      <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-highlight/15 text-highlight">
+      <span className={`grid h-12 w-12 shrink-0 place-content-center rounded-2xl ${ICON_TINT[nudge.kind] ?? "bg-muted text-muted-foreground"}`}>
         <Icon className="h-6 w-6" aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1 text-left">

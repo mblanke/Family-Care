@@ -18,6 +18,8 @@ import { CareFeed } from "@/components/CareFeed";
 import { TalkToBoard } from "@/components/TalkToBoard";
 import { EnablePushButton } from "@/components/EnablePushButton";
 import { staggerContainer, fadeUpItem } from "@/lib/motion";
+import { daypartFor, DAYPART } from "@/lib/daylight";
+import { cn } from "@/lib/utils";
 
 function greetingFor(hour: number): string {
   if (hour < 12) return "Good morning";
@@ -74,13 +76,14 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
         animate="show"
         className="grid grid-cols-2 gap-4 lg:grid-cols-4"
       >
-        <StatCard icon={CalendarClock} value={data.appointments.length} label="Appointments today" />
-        <StatCard icon={Car} value={data.rides_today.length} label="Rides today" />
-        <StatCard icon={ListTodo} value={data.open_todos.length} label="To-dos open" />
+        <StatCard icon={CalendarClock} value={data.appointments.length} label="Appointments today" tint="appt" />
+        <StatCard icon={Car} value={data.rides_today.length} label="Rides today" tint="appt" />
+        <StatCard icon={ListTodo} value={data.open_todos.length} label="To-dos open" tint="note" />
         <StatCard
           icon={Cake}
           value={nextBirthday?.days_until ?? 0}
           label={nextBirthday ? `days to ${nextBirthday.name}'s birthday` : "No upcoming birthdays"}
+          tint="fete"
         />
       </motion.div>
 
@@ -89,8 +92,8 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
           <h3 className="font-display text-big font-bold">Bills due soon</h3>
           {data.bills_due.map((bill: BillDue) => (
             <motion.div key={bill.id} variants={fadeUpItem}>
-              <Card className="flex items-center gap-4 p-4">
-                <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-highlight/15 text-highlight">
+              <Card className="flex items-center gap-4 border-tint-bill-border bg-tint-bill p-4">
+                <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-card/70 text-tint-bill-ink">
                   <Receipt className="h-6 w-6" />
                 </span>
                 <p className="text-big">
@@ -110,9 +113,9 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
           <h3 className="font-display text-big font-bold">Medication pickups</h3>
           {data.med_pickups_due.map((p: PickupDue) => (
             <motion.div key={p.person_id} variants={fadeUpItem}>
-              <Card className="flex items-center justify-between gap-4 p-4">
+              <Card className="flex items-center justify-between gap-4 border-tint-med-border bg-tint-med p-4">
                 <div className="flex items-center gap-4">
-                  <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-highlight/15 text-highlight">
+                  <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-card/70 text-tint-med-ink">
                     <Pill className="h-6 w-6" />
                   </span>
                   <p className="text-big">
@@ -139,12 +142,12 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
 
       {(data.new_notes_count ?? 0) > 0 && (
         <motion.div variants={fadeUpItem} initial="hidden" animate="show">
-          <Card className="flex items-center gap-4 p-4">
+          <Card className="flex items-center gap-4 border-tint-note-border bg-tint-note p-4">
             <button
               className="flex items-center gap-4 text-big font-semibold text-left flex-1"
               onClick={onOpenNotes}
             >
-              <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-highlight/15 text-highlight">
+              <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-card/70 text-tint-note-ink">
                 <NotebookPen className="h-6 w-6" aria-hidden="true" />
               </span>
               {data.new_notes_count} new note{data.new_notes_count === 1 ? "" : "s"}
@@ -158,8 +161,8 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
           <h3 className="font-display text-big font-bold">Coming up</h3>
           {data.upcoming_birthdays.map((b) => (
             <motion.div key={b.birthday_id} variants={fadeUpItem}>
-              <Card className="flex items-center gap-4 p-4">
-                <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-highlight/15 text-highlight">
+              <Card className="flex items-center gap-4 border-tint-fete-border bg-tint-fete p-4">
+                <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-card/70 text-tint-fete-ink">
                   <Cake className="h-6 w-6" />
                 </span>
                 <p className="text-big">
@@ -182,18 +185,27 @@ function NextUp({ appt, person, now }: { appt?: Occurrence; person?: Person; now
     ? (new Date(appt.start).getTime() - now.getTime() > 0 &&
        new Date(appt.start).getTime() - now.getTime() <= 60 * 60000)
     : false;
+  // The hero wears the sky for the current part of day (see lib/daylight.ts).
+  const part = DAYPART[daypartFor(now.getHours())];
 
   return (
-    <Card className="overflow-hidden p-0">
-      <div className="flex items-center justify-between gap-3 bg-gradient-to-br from-primary to-primary/70 px-6 py-3 text-primary-foreground">
-        <p className="text-base font-bold uppercase tracking-wide">Next up</p>
+    <Card className={cn("relative overflow-hidden border-none p-0", part.hero)}>
+      {part.sun && (
+        <span
+          aria-hidden
+          className="absolute -right-8 -top-8 h-32 w-32 rounded-full"
+          style={{ background: "radial-gradient(circle, #fff6d9 0%, #ffe9a8 45%, rgba(255,233,168,0) 72%)" }}
+        />
+      )}
+      <div className={cn("relative flex items-center justify-between gap-3 px-6 py-3", part.topText)}>
+        <p className="text-base font-bold uppercase tracking-wide">Next up · {part.label}</p>
         {appt?.needs_ride && (
-          <Badge variant="outline" className="border-primary-foreground/40 bg-white/15 text-primary-foreground">
+          <Badge variant="outline" className="border-current bg-white/25 text-current">
             <Car className="h-5 w-5" /> Needs a ride
           </Badge>
         )}
       </div>
-      <div className="flex flex-col gap-2 p-6">
+      <div className="relative mx-2.5 mb-2.5 flex flex-col gap-2 rounded-xl bg-card/95 p-5">
         {appt ? (
           <>
             <div className="font-display text-huge font-bold leading-none tabular-nums">

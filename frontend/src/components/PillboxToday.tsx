@@ -61,7 +61,7 @@ export function PillboxToday({ personId }: { personId: number }) {
   if (slots.length === 0) return null; // nothing scheduled — no tracker, no clutter
 
   return (
-    <Card className="flex flex-col gap-3 p-5">
+    <Card className="flex flex-col gap-3 border-tint-med-border bg-tint-med p-5">
       <h3 className="font-display text-big font-bold">Today's pillbox</h3>
       <p className="text-base text-muted-foreground">Tap each one once you've taken it.</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
