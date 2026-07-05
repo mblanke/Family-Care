@@ -59,25 +59,51 @@ export function useNotes(personId: number | null) {
  * Wrap a mutation with unified feedback: optional success toast, query
  * invalidation, and a directive error toast. Omit `success` for silent
  * mutations (toggles, steppers) that shouldn't toast on every tap.
+ *
+ * `optimistic` flips the cached data immediately (snapshot → patch →
+ * rollback on error → invalidate on settle) so high-frequency taps —
+ * checkboxes, steppers, the pillbox — feel instant on a slow link.
  */
-export function useApiMutation<TArgs = void>(
+export function useApiMutation<TArgs = void, TCache = unknown>(
   fn: (args: TArgs) => Promise<unknown>,
   opts?: {
     success?: string | ((args: TArgs) => string);
     invalidate?: readonly (readonly unknown[])[];
     onDone?: () => void;
+    optimistic?: {
+      key: readonly unknown[];
+      update: (old: TCache, args: TArgs) => TCache;
+    };
   },
 ) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
+    onMutate: async (args: TArgs) => {
+      const optimistic = opts?.optimistic;
+      if (!optimistic) return undefined;
+      await qc.cancelQueries({ queryKey: optimistic.key as unknown[] });
+      const previous = qc.getQueryData(optimistic.key as unknown[]);
+      qc.setQueryData(optimistic.key as unknown[], (old: TCache | undefined) =>
+        old === undefined ? old : optimistic.update(old, args),
+      );
+      return { previous };
+    },
     onSuccess: (_data, args) => {
       if (opts?.success) {
         notify.success(typeof opts.success === "function" ? opts.success(args) : opts.success);
       }
-      opts?.invalidate?.forEach((k) => qc.invalidateQueries({ queryKey: k as unknown[] }));
       opts?.onDone?.();
     },
-    onError: (err) => notify.error(err),
+    onError: (err, _args, ctx) => {
+      if (opts?.optimistic && ctx) {
+        qc.setQueryData(opts.optimistic.key as unknown[], ctx.previous);
+      }
+      notify.error(err);
+    },
+    // Settled (not success) so a failed optimistic write also resyncs with the server.
+    onSettled: () => {
+      opts?.invalidate?.forEach((k) => qc.invalidateQueries({ queryKey: k as unknown[] }));
+    },
   });
 }

@@ -64,13 +64,11 @@ function BillCard({
   isAdmin,
   onDelete,
   onTogglePaid,
-  busy,
 }: {
   bill: Bill;
   isAdmin: boolean;
   onDelete: (b: Bill) => void;
   onTogglePaid: (b: Bill, paid: boolean) => void;
-  busy: boolean;
 }) {
   return (
     <Card className={cn("flex flex-col gap-2 p-4", bill.paid && "bg-confirm/5")}>
@@ -78,7 +76,6 @@ function BillCard({
         {isAdmin && (
           <Checkbox
             checked={bill.paid}
-            disabled={busy}
             onCheckedChange={(v) => onTogglePaid(bill, v === true)}
             aria-label={`Mark ${bill.name} paid`}
           />
@@ -151,12 +148,16 @@ export function Bills() {
     onDone: () => setToDelete(null),
   });
 
-  const markPaid = useApiMutation(
-    ({ bill, paid }: { bill: Bill; paid: boolean }) =>
-      api.post(`/api/bills/${bill.id}/paid`, { paid }),
+  // Optimistic: the paid check flips instantly; the server recomputes next_due on settle.
+  const markPaid = useApiMutation<{ bill: Bill; paid: boolean }, Bill[]>(
+    ({ bill, paid }) => api.post(`/api/bills/${bill.id}/paid`, { paid }),
     {
       success: ({ paid }) => (paid ? "Marked paid" : "Marked unpaid"),
       invalidate: [keys.bills, keys.today],
+      optimistic: {
+        key: keys.bills,
+        update: (old, { bill, paid }) => old.map((b) => (b.id === bill.id ? { ...b, paid } : b)),
+      },
     },
   );
 
@@ -191,7 +192,6 @@ export function Bills() {
               isAdmin={isAdmin}
               onDelete={setToDelete}
               onTogglePaid={(bill, paid) => markPaid.mutate({ bill, paid })}
-              busy={markPaid.isPending}
             />
           ))}
         </div>

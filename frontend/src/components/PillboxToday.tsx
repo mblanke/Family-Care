@@ -23,14 +23,19 @@ export function PillboxToday({ personId }: { personId: number }) {
   });
 
   // Marking changes the care feed (a met reminder disappears) and Today, so refresh both.
+  // Optimistic: the check flips the instant it's tapped — reassurance shouldn't lag the network.
   const invalidate = [keys.medAdmin(personId), keys.careFeed, keys.today];
-  const mark = useApiMutation(
-    (slot: string) => api.post(`/api/people/${personId}/med-admin`, { slot }),
-    { invalidate },
+  const setTaken = (old: DayAdmin, slot: string, taken: boolean): DayAdmin => ({
+    ...old,
+    slots: old.slots.map((s) => (s.slot === slot ? { ...s, taken } : s)),
+  });
+  const mark = useApiMutation<string, DayAdmin>(
+    (slot) => api.post(`/api/people/${personId}/med-admin`, { slot }),
+    { invalidate, optimistic: { key: keys.medAdmin(personId), update: (old, slot) => setTaken(old, slot, true) } },
   );
-  const unmark = useApiMutation(
-    (slot: string) => api.delete(`/api/people/${personId}/med-admin/${slot}`),
-    { invalidate },
+  const unmark = useApiMutation<string, DayAdmin>(
+    (slot) => api.delete(`/api/people/${personId}/med-admin/${slot}`),
+    { invalidate, optimistic: { key: keys.medAdmin(personId), update: (old, slot) => setTaken(old, slot, false) } },
   );
 
   const slots = data?.slots ?? [];
@@ -42,12 +47,10 @@ export function PillboxToday({ personId }: { personId: number }) {
       <p className="text-base text-muted-foreground">Tap each one once you've taken it.</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {slots.map((s) => {
-          const busy = mark.isPending || unmark.isPending;
           return (
             <button
               key={s.slot}
               onClick={() => (s.taken ? unmark.mutate(s.slot) : mark.mutate(s.slot))}
-              disabled={busy}
               aria-pressed={s.taken}
               aria-label={`${SLOT_LABEL[s.slot] ?? s.slot} pills${s.taken ? ", taken" : ", not yet taken"}`}
               className={cn(

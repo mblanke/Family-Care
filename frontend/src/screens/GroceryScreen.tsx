@@ -44,13 +44,26 @@ export function GroceryScreen() {
     (p: { name: string; store: string }) => api.post("/api/grocery", p),
     { success: "Added", invalidate: invalidateAll, onDone: () => setName("") },
   );
-  const check = useApiMutation(
-    (i: GroceryItem) => api.post(`/api/grocery/${i.id}/check`, { checked: !i.checked }),
-    { invalidate: invalidateAll },
+  // Optimistic: check-off and the +/- stepper respond on tap, not on server round-trip.
+  const check = useApiMutation<GroceryItem, GroceryItem[]>(
+    (i) => api.post(`/api/grocery/${i.id}/check`, { checked: !i.checked }),
+    {
+      invalidate: invalidateAll,
+      optimistic: {
+        key: keys.grocery(filter),
+        update: (old, i) => old.map((x) => (x.id === i.id ? { ...x, checked: !i.checked } : x)),
+      },
+    },
   );
-  const step = useApiMutation(
-    (p: { i: GroceryItem; d: number }) => api.post(`/api/grocery/${p.i.id}/qty`, { qty: p.i.qty + p.d }),
-    { invalidate: invalidateAll },
+  const step = useApiMutation<{ i: GroceryItem; d: number }, GroceryItem[]>(
+    (p) => api.post(`/api/grocery/${p.i.id}/qty`, { qty: p.i.qty + p.d }),
+    {
+      invalidate: invalidateAll,
+      optimistic: {
+        key: keys.grocery(filter),
+        update: (old, p) => old.map((x) => (x.id === p.i.id ? { ...x, qty: Math.max(1, x.qty + p.d) } : x)),
+      },
+    },
   );
   const clear = useApiMutation(() => api.post("/api/grocery/clear-checked"), {
     success: "Cleared checked items",

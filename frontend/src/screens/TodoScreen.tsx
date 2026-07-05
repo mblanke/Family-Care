@@ -47,8 +47,13 @@ export function TodoScreen() {
     invalidate: [keys.todos],
     onDone: () => setText(""),
   });
-  const toggle = useApiMutation((t: Todo) => api.post(`/api/todos/${t.id}/done`, { done: !t.done }), {
+  // Optimistic: the row moves between Open/Done instantly; rollback on failure.
+  const toggle = useApiMutation<Todo, Todo[]>((t) => api.post(`/api/todos/${t.id}/done`, { done: !t.done }), {
     invalidate: [keys.todos],
+    optimistic: {
+      key: keys.todos,
+      update: (old, t) => old.map((x) => (x.id === t.id ? { ...x, done: !t.done } : x)),
+    },
   });
   const remove = useApiMutation((t: Todo) => api.delete(`/api/todos/${t.id}`), {
     success: "Removed",
