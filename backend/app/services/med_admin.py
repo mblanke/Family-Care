@@ -1,4 +1,5 @@
-from datetime import date
+from collections import defaultdict
+from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.models.med_admin import MedAdministration
@@ -85,3 +86,30 @@ def slot_status(db: Session, *, person_id: int, on: date) -> list[dict]:
     and the care brain's "meds not yet taken" nudge."""
     taken = taken_slots(db, person_id=person_id, on=on)
     return [{"slot": s, "due": True, "taken": s in taken} for s in due_slots(db, person_id=person_id)]
+
+
+def adherence_summary(db: Session, *, person_id: int, end: date, days: int) -> list[dict]:
+    """Per-day {on, due, taken} for the `days` days ending at `end` (inclusive, oldest first).
+
+    Due slots come from the CURRENT regimen (regimen history isn't versioned), so
+    long lookbacks drift after a med change — fine for the 7–30 day strips this
+    feeds. PRN meds are excluded via due_slots. Taken counts only slots that are
+    currently due, so a day can never exceed 100%."""
+    due = due_slots(db, person_id=person_id)
+    due_set = set(due)
+    start = end - timedelta(days=days - 1)
+    rows = db.execute(
+        select(MedAdministration.taken_on, MedAdministration.slot).where(
+            MedAdministration.person_id == person_id,
+            MedAdministration.taken_on >= start,
+            MedAdministration.taken_on <= end,
+        )
+    ).all()
+    taken_by_day: dict[date, set[str]] = defaultdict(set)
+    for taken_on, slot in rows:
+        if slot in due_set:
+            taken_by_day[taken_on].add(slot)
+    return [
+        {"on": start + timedelta(days=i), "due": len(due), "taken": len(taken_by_day[start + timedelta(days=i)])}
+        for i in range(days)
+    ]

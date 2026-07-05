@@ -22,6 +22,7 @@ export const keys = {
   medPickups: ["medPickups"] as const,
   careFeed: ["careFeed"] as const,
   medAdmin: (personId: number) => ["medAdmin", personId] as const,
+  adherence: (personId: number) => ["adherence", personId] as const,
   appConfig: ["appConfig"] as const,
 };
 

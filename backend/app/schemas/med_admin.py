@@ -16,3 +16,13 @@ class SlotStatus(BaseModel):
 class DayAdminOut(BaseModel):
     on: date
     slots: list[SlotStatus]
+
+
+class AdherenceDay(BaseModel):
+    on: date
+    due: int
+    taken: int
+
+
+class AdherenceOut(BaseModel):
+    days: list[AdherenceDay]  # oldest first, ending today

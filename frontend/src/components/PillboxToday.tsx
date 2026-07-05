@@ -10,15 +10,39 @@ import { Card } from "@/components/ui/card";
 import { SLOT_LABEL } from "@/lib/med";
 import { cn } from "@/lib/utils";
 
+interface AdherenceDay {
+  on: string; // ISO date
+  due: number;
+  taken: number;
+}
+
+/** Consecutive fully-taken days, counting back from the newest COMPLETE day.
+ *  Today only counts once it's fully done — an in-progress day never breaks a streak. */
+function computeStreak(days: AdherenceDay[]): number {
+  let streak = 0;
+  for (let i = days.length - 1; i >= 0; i--) {
+    const d = days[i];
+    if (d.due === 0) continue; // no scheduled meds that day — neutral
+    if (d.taken >= d.due) streak++;
+    else if (i === days.length - 1) continue; // today, still in progress
+    else break;
+  }
+  return streak;
+}
+
 export function PillboxToday({ personId }: { personId: number }) {
   const { data } = useQuery({
     queryKey: keys.medAdmin(personId),
     queryFn: () => api.get<DayAdmin>(`/api/people/${personId}/med-admin`),
   });
+  const { data: adherence } = useQuery({
+    queryKey: keys.adherence(personId),
+    queryFn: () => api.get<{ days: AdherenceDay[] }>(`/api/people/${personId}/med-adherence?days=7`),
+  });
 
   // Marking changes the care feed (a met reminder disappears) and Today, so refresh both.
   // Optimistic: the check flips the instant it's tapped — reassurance shouldn't lag the network.
-  const invalidate = [keys.medAdmin(personId), keys.careFeed, keys.today];
+  const invalidate = [keys.medAdmin(personId), keys.careFeed, keys.today, keys.adherence(personId)];
   const setTaken = (old: DayAdmin, slot: string, taken: boolean): DayAdmin => ({
     ...old,
     slots: old.slots.map((s) => (s.slot === slot ? { ...s, taken } : s)),
@@ -33,6 +57,7 @@ export function PillboxToday({ personId }: { personId: number }) {
   );
 
   const slots = data?.slots ?? [];
+  const week = adherence?.days ?? [];
   if (slots.length === 0) return null; // nothing scheduled — no tracker, no clutter
 
   return (
@@ -62,6 +87,48 @@ export function PillboxToday({ personId }: { personId: number }) {
           );
         })}
       </div>
+
+      {/* Last-7-days strip + streak. Positive framing only: full days get a
+          filled dot, other days stay neutral — encouragement, never shame. */}
+      {week.some((d) => d.due > 0) && (
+        <div className="flex flex-col gap-2 border-t-2 border-border pt-3">
+          <div className="flex items-center gap-3" role="img" aria-label={weekSummary(week)}>
+            {week.map((d) => {
+              const full = d.due > 0 && d.taken >= d.due;
+              const letter = "SMTWTFS"[isoWeekday(d.on)];
+              return (
+                <span key={d.on} className="flex flex-col items-center gap-1">
+                  <span
+                    className={cn(
+                      "grid h-6 w-6 place-content-center rounded-full border-2",
+                      full ? "border-confirm bg-confirm text-confirm-foreground" : "border-border",
+                    )}
+                  >
+                    {full && <Check className="h-4 w-4" aria-hidden="true" />}
+                  </span>
+                  <span className="text-sm text-muted-foreground">{letter}</span>
+                </span>
+              );
+            })}
+          </div>
+          {computeStreak(week) >= 2 && (
+            <p className="text-base font-semibold text-confirm">
+              {computeStreak(week)} days in a row — every pill taken.
+            </p>
+          )}
+        </div>
+      )}
     </Card>
   );
+}
+
+function isoWeekday(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).getDay(); // local, no timezone re-zoning of the ISO date
+}
+
+function weekSummary(days: AdherenceDay[]): string {
+  const full = days.filter((d) => d.due > 0 && d.taken >= d.due).length;
+  const active = days.filter((d) => d.due > 0).length;
+  return `Pills fully taken on ${full} of the last ${active} days`;
 }

@@ -1,4 +1,5 @@
-# Definition of Done gate — run from anywhere; fails fast with a non-zero exit.
+# Definition of Done gate - run from anywhere; fails fast with a non-zero exit.
+# ASCII only: Windows PowerShell 5.1 reads BOM-less files as ANSI.
 # Windows PowerShell 5.1 compatible (no &&, no ternary).
 $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $PSScriptRoot
@@ -24,5 +25,5 @@ Invoke-Step "frontend: tests"             "frontend" { npm test }
 Invoke-Step "backend: tests"              "backend"  { & .\.venv\Scripts\python.exe -m pytest -q }
 
 Write-Host ""
-Write-Host "DoD PASSED — build, frontend tests, backend tests all green." -ForegroundColor Green
+Write-Host "DoD PASSED - build, frontend tests, backend tests all green." -ForegroundColor Green
 exit 0

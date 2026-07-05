@@ -50,4 +50,26 @@ describe("PillboxToday", () => {
     await waitFor(() => expect(api.get).toHaveBeenCalled());
     expect(container.querySelector("button")).toBeNull();
   });
+
+  it("shows the 7-day strip and a positive streak line", async () => {
+    (api.get as any) = vi.fn().mockImplementation((url: string) => {
+      if (url.includes("med-adherence")) {
+        return Promise.resolve({
+          days: [
+            { on: "2026-06-20", due: 2, taken: 0 },
+            { on: "2026-06-21", due: 2, taken: 1 },
+            { on: "2026-06-22", due: 2, taken: 2 },
+            { on: "2026-06-23", due: 2, taken: 2 },
+            { on: "2026-06-24", due: 2, taken: 2 },
+            { on: "2026-06-25", due: 2, taken: 2 },
+            { on: "2026-06-26", due: 2, taken: 1 }, // today, in progress — doesn't break the streak
+          ],
+        });
+      }
+      return Promise.resolve(DAY);
+    });
+    render(<PillboxToday personId={1} />);
+    await waitFor(() => screen.getByText(/4 days in a row/i));
+    expect(screen.getByRole("img", { name: "Pills fully taken on 4 of the last 7 days" })).toBeTruthy();
+  });
 });
