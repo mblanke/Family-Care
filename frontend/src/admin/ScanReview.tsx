@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SLOTS, QTY_OPTIONS } from "@/lib/med";
 
 interface Cand {
   name: string;
@@ -15,16 +16,6 @@ interface Cand {
   times: Record<string, number>; // slot key -> quantity
   prescriber: string | null;
 }
-
-const SLOTS: [string, string][] = [
-  ["morning", "Breakfast"],
-  ["noon", "Lunch"],
-  ["evening", "Dinner"],
-  ["bedtime", "Nighttime"],
-];
-const QTY_OPTIONS: [string, string][] = [
-  ["0", "–"], ["0.5", "½"], ["1", "1"], ["1.5", "1½"], ["2", "2"], ["3", "3"],
-];
 
 export function ScanReview({ personId, onAdded }: { personId: number; onAdded: () => void }) {
   const [scanId, setScanId] = useState<string | null>(null);

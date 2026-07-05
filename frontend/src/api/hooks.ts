@@ -22,7 +22,26 @@ export const keys = {
   medPickups: ["medPickups"] as const,
   careFeed: ["careFeed"] as const,
   medAdmin: (personId: number) => ["medAdmin", personId] as const,
+  appConfig: ["appConfig"] as const,
 };
+
+/** Which optional features the server actually has configured (voice, scan, push). */
+export interface AppConfig {
+  voice_enabled: boolean;
+  scan_enabled: boolean;
+  push_enabled: boolean;
+  vapid_public_key: string;
+}
+
+/** One bootstrap call so the UI can hide dead controls instead of rendering a
+ *  mic or scan button that would 503. Cached hard — it changes on redeploy, not per tap. */
+export function useAppConfig() {
+  return useQuery({
+    queryKey: keys.appConfig,
+    queryFn: () => api.get<AppConfig>("/api/config"),
+    staleTime: 60 * 60 * 1000,
+  });
+}
 
 export function usePeople() {
   return useQuery({ queryKey: keys.people, queryFn: () => api.get<Person[]>("/api/people") });

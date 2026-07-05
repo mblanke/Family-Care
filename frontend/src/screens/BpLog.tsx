@@ -15,6 +15,7 @@ import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { BpChart } from "../components/BpChart";
+import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/QueryState";
 import { cn } from "@/lib/utils";
 
@@ -236,11 +237,19 @@ export function BpLog() {
 
       <section className="flex flex-col gap-2">
         <h3 className="font-display text-big font-bold">Recent readings</h3>
-        <ul className="flex flex-col gap-2">
-          {readings.map((r) => (
-            <ReadingRow key={r.id} r={r} />
-          ))}
-        </ul>
+        {readings.length === 0 && !isError ? (
+          <EmptyState
+            icon={HeartPulse}
+            title="No readings yet"
+            hint="Save the first reading above — the chart fills in as you go."
+          />
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {readings.map((r) => (
+              <ReadingRow key={r.id} r={r} />
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   );

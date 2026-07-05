@@ -16,7 +16,7 @@ export function AppShell() {
 
   return (
     <div className="flex h-[100dvh] flex-col bg-background text-foreground">
-      <header className="z-30 flex shrink-0 items-center justify-between gap-4 border-b-2 border-border bg-card/85 px-4 py-3 backdrop-blur-md">
+      <header className="z-30 flex shrink-0 items-center justify-between gap-4 border-b-2 border-border bg-card/85 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-md">
         <h1 className="truncate font-display text-big font-bold">{displayName}</h1>
         <div className="flex items-center gap-touch">
           <Button

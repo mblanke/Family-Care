@@ -26,23 +26,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "@/components/QueryState";
 import type { Bill } from "../api/types";
-
-const MONTH_NAMES = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
-
-function ordinal(n: number): string {
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
-}
-
-function dayLabel(b: Bill): string {
-  const start = ordinal(b.due_day_start);
-  if (b.due_day_end != null) return `${start}–${ordinal(b.due_day_end)}`;
-  return start;
-}
+import { MONTH_NAMES, dueDayLabel } from "@/lib/dates";
 
 // Format an ISO date (YYYY-MM-DD) as "Jul 20" without timezone drift.
 function shortDate(iso: string): string {
@@ -99,7 +83,7 @@ function BillCard({
         <p className="text-base text-muted-foreground">{bill.holder}</p>
       )}
       <p className="text-base">
-        Due: {dayLabel(bill)}
+        Due: {dueDayLabel(bill.due_day_start, bill.due_day_end)}
         {bill.cadence === "annual" && bill.month != null
           ? ` of ${MONTH_NAMES[bill.month - 1]}`
           : ""}

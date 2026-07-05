@@ -1,11 +1,13 @@
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { useTheme } from "next-themes";
 
 // Bright, high-contrast toasts sized for this audience: large text, generous
 // padding, and a long default duration so a slow reader isn't rushed.
 const Toaster = ({ ...props }: ToasterProps) => {
+  const { resolvedTheme } = useTheme();
   return (
     <Sonner
-      theme="light"
+      theme={(resolvedTheme as ToasterProps["theme"]) ?? "light"}
       position="top-center"
       richColors
       closeButton

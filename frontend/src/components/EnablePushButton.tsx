@@ -5,8 +5,10 @@ import { Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { notify } from "@/lib/toast";
 import { enablePush, notificationPermission, pushSupported } from "@/lib/push";
+import { useAppConfig } from "@/api/hooks";
 
 export function EnablePushButton() {
+  const { data: config } = useAppConfig();
   const [perm, setPerm] = useState<NotificationPermission | "unsupported">("default");
   const [busy, setBusy] = useState(false);
 
@@ -14,10 +16,12 @@ export function EnablePushButton() {
     setPerm(notificationPermission());
   }, []);
 
-  // Already on, blocked at the OS level, or unsupported → nothing actionable to show.
+  // Already on, blocked at the OS level, unsupported, or the server has no
+  // VAPID keys → nothing actionable to show.
   if (!pushSupported() || perm === "granted" || perm === "denied" || perm === "unsupported") {
     return null;
   }
+  if (config?.push_enabled === false) return null;
 
   async function turnOn() {
     setBusy(true);

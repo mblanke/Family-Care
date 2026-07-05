@@ -4,7 +4,7 @@ import { Plus, NotebookPen, Pill, RotateCcw } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { usePersonPicker } from "../lib/personPicker";
-import { keys, useApiMutation } from "@/api/hooks";
+import { keys, useApiMutation, useAppConfig } from "@/api/hooks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ScanReview } from "../admin/ScanReview";
 import { PillboxToday } from "@/components/PillboxToday";
 import { DoseChangeDialog, StopMedDialog, MedNoteDialog } from "@/components/MedDialogs";
+import { SLOTS, QTY_OPTIONS, fmtQty } from "@/lib/med";
 import type { MedPickup } from "../api/types";
 
 interface Med {
@@ -39,22 +40,6 @@ interface Change {
   medication_id: number | null;
 }
 
-const SLOTS: [string, string][] = [
-  ["morning", "Breakfast"],
-  ["noon", "Lunch"],
-  ["evening", "Dinner"],
-  ["bedtime", "Nighttime"],
-];
-// Per-cell quantity choices (value -> label). Halves cover the common "½ tablet".
-const QTY_OPTIONS: [string, string][] = [
-  ["0", "–"], ["0.5", "½"], ["1", "1"], ["1.5", "1½"], ["2", "2"], ["3", "3"],
-];
-function fmtQty(n: number): string {
-  if (!n) return "0";
-  const whole = Math.floor(n);
-  const half = n - whole >= 0.5;
-  return `${whole || ""}${half ? "½" : ""}` || "0";
-}
 const EMPTY_FORM = { name: "", dose: "", slot: "morning", purpose: "", prescriber: "", reason: "" };
 
 function HistoryItem({ entry }: { entry: Change }) {
@@ -70,6 +55,7 @@ export function Medications() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const { selected, picker } = usePersonPicker();
+  const { data: appConfig } = useAppConfig();
   const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -357,7 +343,10 @@ export function Medications() {
         </section>
       )}
 
-      {isAdmin && selected != null && <ScanReview personId={selected} onAdded={refresh} />}
+      {/* Scan needs the vision router — hide the whole section when it's not configured. */}
+      {isAdmin && selected != null && appConfig?.scan_enabled !== false && (
+        <ScanReview personId={selected} onAdded={refresh} />
+      )}
 
       {isAdmin &&
         (adding ? (

@@ -52,7 +52,7 @@ export function ParentLayout() {
 
       <nav
         aria-label="Sections"
-        className="shrink-0 border-t-2 border-border bg-card/90 backdrop-blur-md"
+        className="shrink-0 border-t-2 border-border bg-card/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
       >
         <ul className="mx-auto flex max-w-3xl">
           {TABS.map(({ id, label, icon: Icon }) => {

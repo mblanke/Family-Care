@@ -45,6 +45,51 @@
     --radius: 1rem; /* friendly, rounded 2026 shape */
   }
 
+  /* ---- Bright Care, night (token-level dark mode; next-themes stamps .dark) ----
+     Same hue family, inverted lightness. Contrast kept ≥ AA at the 20px base:
+     lifted foregrounds on deep warm-slate surfaces; brand hues brightened so
+     they carry on dark instead of vanishing. */
+  .dark {
+    color-scheme: dark;
+
+    --background: 215 28% 9%; /* deep calm slate */
+    --foreground: 40 20% 92%; /* warm off-white ink */
+
+    --card: 215 24% 13%;
+    --card-foreground: 40 20% 92%;
+    --popover: 215 24% 13%;
+    --popover-foreground: 40 20% 92%;
+
+    --primary: 193 70% 52%; /* teal, brightened for dark; dark text on it */
+    --primary-foreground: 215 30% 8%;
+
+    --secondary: 215 18% 20%;
+    --secondary-foreground: 40 20% 90%;
+
+    --muted: 215 18% 17%;
+    --muted-foreground: 215 12% 72%;
+
+    --accent: 215 18% 22%;
+    --accent-foreground: 40 20% 90%;
+
+    --highlight: 24 92% 62%;
+    --highlight-foreground: 215 30% 8%;
+
+    --confirm: 142 52% 55%;
+    --confirm-foreground: 215 30% 8%;
+
+    --destructive: 0 72% 62%;
+    --destructive-foreground: 215 30% 8%;
+
+    --border: 215 15% 26%;
+    --input: 215 15% 28%;
+    --ring: 193 80% 55%;
+
+    /* Person identity tokens — lightened to hold up on dark surfaces */
+    --dad: 216 88% 65%;
+    --mom: 265 90% 78%;
+  }
+
   /* Base font size; the one-tap toggle adds .text-large to <html> to bump the
      whole rem scale (all sizes, touch targets, and spacing scale with it). */
   :root {

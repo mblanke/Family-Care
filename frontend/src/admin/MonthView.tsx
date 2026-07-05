@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { keys, usePeopleMap } from "@/api/hooks";
 import { ErrorState } from "@/components/QueryState";
+import { MONTH_NAMES, ordinal, dueDayLabel } from "@/lib/dates";
 import type { Occurrence, Birthday, Bill } from "../api/types";
 import type { Person } from "../lib/people";
 import { Card } from "@/components/ui/card";
@@ -40,19 +41,9 @@ function isoDate(iso: string): string {
   return iso.slice(0, 10);
 }
 
-function ordinal(d: number): string {
-  const s = 11 <= d % 100 && d % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[d % 10] ?? "th");
-  return `${d}${s}`;
-}
-
 function billDayLabel(b: Bill): string {
-  return b.due_day_end ? `${ordinal(b.due_day_start)}–${ordinal(b.due_day_end)}` : ordinal(b.due_day_start);
+  return dueDayLabel(b.due_day_start, b.due_day_end);
 }
-
-const MONTH_NAMES = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 

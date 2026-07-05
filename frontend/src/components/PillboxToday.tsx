@@ -7,14 +7,8 @@ import { api } from "../api/client";
 import { keys, useApiMutation } from "@/api/hooks";
 import type { DayAdmin } from "../api/types";
 import { Card } from "@/components/ui/card";
+import { SLOT_LABEL } from "@/lib/med";
 import { cn } from "@/lib/utils";
-
-const SLOT_LABEL: Record<string, string> = {
-  morning: "Breakfast",
-  noon: "Lunch",
-  evening: "Dinner",
-  bedtime: "Nighttime",
-};
 
 export function PillboxToday({ personId }: { personId: number }) {
   const { data } = useQuery({

@@ -3,9 +3,11 @@
 // parents never granted notification permission. Tapping a nudge jumps to its tab.
 import { motion } from "framer-motion";
 import { Pill, Car, HeartPulse, Receipt, NotebookPen, type LucideIcon } from "lucide-react";
-import { useCareFeed } from "@/api/hooks";
+import { useCareFeed, usePeopleMap } from "@/api/hooks";
 import type { Nudge, NudgeKind } from "../api/types";
+import type { Person } from "../lib/people";
 import { Card } from "@/components/ui/card";
+import { PersonBadge } from "./PersonBadge";
 import { staggerContainer, fadeUpItem } from "@/lib/motion";
 
 const ICONS: Record<NudgeKind, LucideIcon> = {
@@ -27,11 +29,17 @@ function tabFromLink(link: string | null): string | null {
 
 export function CareFeed({ onNavigate }: { onNavigate?: (tab: string) => void }) {
   const { data, isLoading } = useCareFeed();
+  const { map } = usePeopleMap();
   const nudges = data?.nudges ?? [];
 
   // Silent when there's nothing to surface and while first loading — the feed should
   // feel like calm by default, never an empty "you have 0 alerts" box.
   if (isLoading || nudges.length === 0) return null;
+
+  // Urgent tier (the care brain's top priorities) surfaces first; everything
+  // else follows under a quieter heading. Calm accents, never alarm styling.
+  const urgent = nudges.filter((n) => n.priority <= 1);
+  const rest = nudges.filter((n) => n.priority > 1);
 
   return (
     <motion.section
@@ -42,14 +50,28 @@ export function CareFeed({ onNavigate }: { onNavigate?: (tab: string) => void })
       aria-label="Needs attention"
     >
       <h3 className="font-display text-big font-bold">Needs attention</h3>
-      {nudges.map((n) => (
-        <NudgeCard key={n.key} nudge={n} onNavigate={onNavigate} />
+      {urgent.map((n) => (
+        <NudgeCard key={n.key} nudge={n} person={n.person_id != null ? map.get(n.person_id) : undefined} onNavigate={onNavigate} />
+      ))}
+      {urgent.length > 0 && rest.length > 0 && (
+        <p className="mt-1 text-base font-semibold text-muted-foreground">When you get a chance</p>
+      )}
+      {rest.map((n) => (
+        <NudgeCard key={n.key} nudge={n} person={n.person_id != null ? map.get(n.person_id) : undefined} onNavigate={onNavigate} />
       ))}
     </motion.section>
   );
 }
 
-function NudgeCard({ nudge, onNavigate }: { nudge: Nudge; onNavigate?: (tab: string) => void }) {
+function NudgeCard({
+  nudge,
+  person,
+  onNavigate,
+}: {
+  nudge: Nudge;
+  person?: Person;
+  onNavigate?: (tab: string) => void;
+}) {
   const Icon = ICONS[nudge.kind] ?? Pill;
   const tab = tabFromLink(nudge.deep_link);
   const urgent = nudge.priority <= 1;
@@ -61,8 +83,11 @@ function NudgeCard({ nudge, onNavigate }: { nudge: Nudge; onNavigate?: (tab: str
       <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-highlight/15 text-highlight">
         <Icon className="h-6 w-6" aria-hidden="true" />
       </span>
-      <div className="min-w-0 text-left">
-        <p className="text-big font-semibold">{nudge.title}</p>
+      <div className="min-w-0 flex-1 text-left">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-big font-semibold">{nudge.title}</p>
+          {person && <PersonBadge person={person} />}
+        </div>
         <p className="text-base text-muted-foreground">{nudge.body}</p>
       </div>
     </Card>

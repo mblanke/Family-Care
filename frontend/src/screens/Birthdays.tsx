@@ -20,11 +20,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorState, ListSkeleton } from "@/components/QueryState";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { staggerContainer, fadeUpItem, usePrefersReducedMotion } from "@/lib/motion";
-
-const MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
+import { MONTH_NAMES } from "@/lib/dates";
 
 function formatDate(b: Birthday): string {
   return new Date(b.year ?? 2000, b.month - 1, b.day).toLocaleDateString(undefined, {
@@ -132,7 +128,7 @@ export function Birthdays({ canEdit }: { canEdit: boolean }) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {MONTHS.map((m, i) => (
+                {MONTH_NAMES.map((m, i) => (
                   <SelectItem key={m} value={String(i + 1)}>
                     {m}
                   </SelectItem>

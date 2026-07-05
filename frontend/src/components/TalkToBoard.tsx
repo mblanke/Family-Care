@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Mic, Send, Loader2, Check, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
-import { keys } from "@/api/hooks";
+import { keys, useAppConfig } from "@/api/hooks";
 import { notify } from "@/lib/toast";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -24,12 +24,17 @@ type Phase = "idle" | "listening" | "thinking" | "confirm" | "done";
 
 export function TalkToBoard() {
   const qc = useQueryClient();
+  const { data: config } = useAppConfig();
   const [phase, setPhase] = useState<Phase>("idle");
   const [heard, setHeard] = useState("");
   const [intent, setIntent] = useState<Intent | null>(null);
   const [result, setResult] = useState("");
   const [typed, setTyped] = useState("");
   const canSpeak = speechRecognitionSupported();
+
+  // The server has no language router configured → the whole voice path would
+  // 503. Vanish quietly rather than show a dead mic. (Buttons cover everything.)
+  if (config?.voice_enabled === false) return null;
 
   function refreshEverything() {
     // A voice action can touch almost anything — refresh the surfaces that show it.
