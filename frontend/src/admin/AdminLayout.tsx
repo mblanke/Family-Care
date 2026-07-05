@@ -1,7 +1,7 @@
 // admin/AdminLayout.tsx — dashboard shell with a collapsible left sidebar rail.
 // Icon-only on narrow screens (w-16); labels appear at lg, and a toggle collapses
 // back to icons on wide screens. Replaces the old ragged wrapping top tab row.
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import {
   Home,
   CalendarDays,
@@ -25,13 +25,25 @@ import { Schedule } from "../screens/Schedule";
 import { Birthdays } from "../screens/Birthdays";
 import { Medications } from "../screens/Medications";
 import { BpLog } from "../screens/BpLog";
-import { MonthView } from "./MonthView";
-import { Accounts } from "./Accounts";
 import { Contacts } from "../screens/Contacts";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Notes } from "../screens/Notes";
 import { Bills } from "../screens/Bills";
 import { useTabParam } from "@/lib/useTabParam";
 import { cn } from "@/lib/utils";
+
+// Admin-only heavies load on demand — parents' devices never pay for them.
+const MonthView = lazy(() => import("./MonthView").then((m) => ({ default: m.MonthView })));
+const Accounts = lazy(() => import("./Accounts").then((m) => ({ default: m.Accounts })));
+
+function LazyFallback() {
+  return (
+    <div className="flex flex-col gap-4 p-6">
+      <Skeleton className="h-12 w-48" />
+      <Skeleton className="h-64 w-full rounded-2xl" />
+    </div>
+  );
+}
 
 type Tab =
   | "today"
@@ -122,7 +134,9 @@ export function AdminLayout() {
           {tab === "schedule" && (
             <>
               <Schedule canEdit />
-              <MonthView />
+              <Suspense fallback={<LazyFallback />}>
+                <MonthView />
+              </Suspense>
             </>
           )}
           {tab === "todo" && <TodoScreen />}
@@ -130,7 +144,11 @@ export function AdminLayout() {
           {tab === "birthdays" && <Birthdays canEdit />}
           {tab === "meds" && <Medications />}
           {tab === "bp" && <BpLog />}
-          {tab === "accounts" && <Accounts />}
+          {tab === "accounts" && (
+            <Suspense fallback={<LazyFallback />}>
+              <Accounts />
+            </Suspense>
+          )}
           {tab === "contacts" && <Contacts />}
           {tab === "notes" && <Notes />}
           {tab === "bills" && <Bills />}

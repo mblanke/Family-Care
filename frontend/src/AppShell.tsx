@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ParentLayout } from "./parent/ParentLayout";
 import { AdminLayout } from "./admin/AdminLayout";
 import { AppErrorBoundary } from "./components/AppErrorBoundary";
+import { OfflineBanner } from "./components/OfflineBanner";
 import { ALargeSmall, LogOut } from "lucide-react";
 
 export function AppShell() {
@@ -34,6 +35,8 @@ export function AppShell() {
           </Button>
         </div>
       </header>
+
+      <OfflineBanner />
 
       <div className="min-h-0 flex-1">
         <AppErrorBoundary>{isParent ? <ParentLayout /> : <AdminLayout />}</AppErrorBoundary>

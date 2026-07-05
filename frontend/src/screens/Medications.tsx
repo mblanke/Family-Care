@@ -1,4 +1,4 @@
-import { useState, useEffect, Fragment } from "react";
+import { useState, useEffect, Fragment, lazy, Suspense } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, NotebookPen, Pill, RotateCcw } from "lucide-react";
 import { api } from "../api/client";
@@ -13,10 +13,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorState } from "@/components/QueryState";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ScanReview } from "../admin/ScanReview";
 import { PillboxToday } from "@/components/PillboxToday";
 import { DoseChangeDialog, StopMedDialog, MedNoteDialog } from "@/components/MedDialogs";
 import { SLOTS, QTY_OPTIONS, fmtQty } from "@/lib/med";
+
+// Admin-only scan flow loads on demand (below the fold, never needed by parents).
+const ScanReview = lazy(() => import("../admin/ScanReview").then((m) => ({ default: m.ScanReview })));
 import type { MedPickup } from "../api/types";
 
 interface Med {
@@ -345,7 +347,9 @@ export function Medications() {
 
       {/* Scan needs the vision router — hide the whole section when it's not configured. */}
       {isAdmin && selected != null && appConfig?.scan_enabled !== false && (
-        <ScanReview personId={selected} onAdded={refresh} />
+        <Suspense fallback={<Skeleton className="h-24 w-full rounded-2xl" />}>
+          <ScanReview personId={selected} onAdded={refresh} />
+        </Suspense>
       )}
 
       {isAdmin &&
