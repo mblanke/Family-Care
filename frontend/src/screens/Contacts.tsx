@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ErrorState } from "@/components/QueryState";
 
 interface Contact {
   id: number;
@@ -94,7 +95,7 @@ export function Contacts() {
   const [toDelete, setToDelete] = useState<Contact | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
 
-  const { data: list, isLoading } = useQuery({
+  const { data: list, isLoading, isError, refetch } = useQuery({
     queryKey: keys.contacts,
     queryFn: () => api.get<Contact[]>("/api/contacts"),
   });
@@ -124,6 +125,8 @@ export function Contacts() {
           ))}
         </div>
       )}
+
+      {isError && <ErrorState onRetry={refetch} />}
 
       {emergency.length > 0 && (
         <section className="flex flex-col gap-3">

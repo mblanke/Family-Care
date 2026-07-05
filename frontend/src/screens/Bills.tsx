@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
+import { ErrorState } from "@/components/QueryState";
 import type { Bill } from "../api/types";
 
 const MONTH_NAMES = [
@@ -117,7 +118,7 @@ export function Bills() {
   const [toDelete, setToDelete] = useState<Bill | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
 
-  const { data: list, isLoading } = useQuery({
+  const { data: list, isLoading, isError, refetch } = useQuery({
     queryKey: keys.bills,
     queryFn: () => api.get<Bill[]>("/api/bills"),
   });
@@ -169,7 +170,9 @@ export function Bills() {
         </div>
       )}
 
-      {!isLoading && list?.length === 0 && (
+      {isError && <ErrorState onRetry={refetch} />}
+
+      {!isLoading && !isError && list?.length === 0 && (
         <EmptyState
           icon={Receipt}
           title="No bills yet"

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/QueryState";
 
 function PersonDot({ color }: { color?: string }) {
   if (!color) return null;
@@ -41,15 +42,22 @@ function ApptRow({ a, color }: { a: Occurrence; color?: string }) {
 export function Schedule({ canEdit }: { canEdit: boolean }) {
   const [showForm, setShowForm] = useState(false);
   const { map } = usePeopleMap();
-  const { data: week, isLoading } = useQuery({ queryKey: keys.week, queryFn: () => api.get<WeekData>("/api/week") });
+  const { data: week, isLoading, isError, refetch } = useQuery({ queryKey: keys.week, queryFn: () => api.get<WeekData>("/api/week") });
   const people = Array.from(map.values());
 
-  if (isLoading || !week) {
+  if (isLoading) {
     return (
       <div className="flex flex-col gap-4 p-6">
         <Skeleton className="h-12 w-48" />
         <Skeleton className="h-32 w-full rounded-2xl" />
         <Skeleton className="h-24 w-full rounded-2xl" />
+      </div>
+    );
+  }
+  if (isError || !week) {
+    return (
+      <div className="p-6">
+        <ErrorState onRetry={refetch} />
       </div>
     );
   }

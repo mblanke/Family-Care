@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Cake, Receipt, MapPin, Car } from "lucide-re
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { keys, usePeopleMap } from "@/api/hooks";
+import { ErrorState } from "@/components/QueryState";
 import type { Occurrence, Birthday, Bill } from "../api/types";
 import type { Person } from "../lib/people";
 import { Card } from "@/components/ui/card";
@@ -209,7 +210,7 @@ export function MonthView() {
   const { map: peopleMap } = usePeopleMap();
 
   const { start, end } = getMonthBounds(year, month);
-  const { data: appts = [], isLoading } = useQuery({
+  const { data: appts = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["appointments", start, end],
     queryFn: () => api.get<Occurrence[]>(`/api/appointments?start=${start}&end=${end}`),
   });
@@ -300,6 +301,8 @@ export function MonthView() {
             <Skeleton key={i} className="min-h-[120px] w-full rounded-2xl" />
           ))}
         </div>
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : (
         <motion.div
           key={`${year}-${month}`}

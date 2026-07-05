@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/EmptyState";
+import { ErrorState, ListSkeleton } from "@/components/QueryState";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import {
   Select,
@@ -34,7 +34,7 @@ export function GroceryScreen() {
   const [store, setStore] = useState<"costco" | "grocery" | "either">("either");
   const [confirmClear, setConfirmClear] = useState(false);
 
-  const { data: items, isLoading } = useQuery({
+  const { data: items, isLoading, isError, refetch } = useQuery({
     queryKey: keys.grocery(filter),
     queryFn: () => api.get<GroceryItem[]>(`/api/grocery?store=${filter}`),
   });
@@ -70,7 +70,7 @@ export function GroceryScreen() {
           (s) => [STORE_LABEL[s], list.filter((i) => i.store === s)] as const,
         )
       : [[STORE_LABEL[filter], list] as const];
-  const isEmpty = !isLoading && list.length === 0;
+  const isEmpty = !isLoading && !isError && list.length === 0;
 
   return (
     <div className="flex flex-col gap-6 p-6">
@@ -122,11 +122,9 @@ export function GroceryScreen() {
       </div>
 
       {isLoading ? (
-        <div className="flex flex-col gap-3">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-20 w-full rounded-2xl" />
-          ))}
-        </div>
+        <ListSkeleton />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : isEmpty ? (
         <EmptyState icon={ShoppingCart} title="The list is empty" hint="Add the first item above." />
       ) : (

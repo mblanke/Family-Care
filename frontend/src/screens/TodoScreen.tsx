@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/EmptyState";
+import { ErrorState, ListSkeleton } from "@/components/QueryState";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +37,7 @@ function Row({ t, onToggle, onDelete }: { t: Todo; onToggle: (t: Todo) => void; 
 export function TodoScreen() {
   const [text, setText] = useState("");
   const [toDelete, setToDelete] = useState<Todo | null>(null);
-  const { data: items, isLoading } = useQuery({
+  const { data: items, isLoading, isError, refetch } = useQuery({
     queryKey: keys.todos,
     queryFn: () => api.get<Todo[]>("/api/todos"),
   });
@@ -84,6 +84,8 @@ export function TodoScreen() {
 
       {isLoading ? (
         <ListSkeleton />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : open.length === 0 && done.length === 0 ? (
         <EmptyState icon={ListChecks} title="Nothing on the list" hint="Add the first item above." />
       ) : (
@@ -116,16 +118,6 @@ export function TodoScreen() {
         onConfirm={() => toDelete && remove.mutate(toDelete)}
         onCancel={() => setToDelete(null)}
       />
-    </div>
-  );
-}
-
-function ListSkeleton() {
-  return (
-    <div className="flex flex-col gap-3">
-      {[0, 1, 2].map((i) => (
-        <Skeleton key={i} className="h-20 w-full rounded-2xl" />
-      ))}
     </div>
   );
 }

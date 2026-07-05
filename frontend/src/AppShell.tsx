@@ -6,6 +6,7 @@ import { useFontScale } from "./lib/fontScale";
 import { Button } from "@/components/ui/button";
 import { ParentLayout } from "./parent/ParentLayout";
 import { AdminLayout } from "./admin/AdminLayout";
+import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { ALargeSmall, LogOut } from "lucide-react";
 
 export function AppShell() {
@@ -34,7 +35,9 @@ export function AppShell() {
         </div>
       </header>
 
-      <div className="min-h-0 flex-1">{isParent ? <ParentLayout /> : <AdminLayout />}</div>
+      <div className="min-h-0 flex-1">
+        <AppErrorBoundary>{isParent ? <ParentLayout /> : <AdminLayout />}</AppErrorBoundary>
+      </div>
     </div>
   );
 }

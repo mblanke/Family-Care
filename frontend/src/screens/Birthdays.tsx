@@ -16,8 +16,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/EmptyState";
+import { ErrorState, ListSkeleton } from "@/components/QueryState";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { staggerContainer, fadeUpItem, usePrefersReducedMotion } from "@/lib/motion";
 
@@ -61,7 +61,7 @@ export function Birthdays({ canEdit }: { canEdit: boolean }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [toDelete, setToDelete] = useState<Birthday | null>(null);
 
-  const { data: list, isLoading } = useQuery({
+  const { data: list, isLoading, isError, refetch } = useQuery({
     queryKey: keys.birthdays,
     queryFn: () => api.get<Birthday[]>("/api/birthdays"),
   });
@@ -92,11 +92,9 @@ export function Birthdays({ canEdit }: { canEdit: boolean }) {
       <h2 className="font-display text-huge font-bold">Birthdays</h2>
 
       {isLoading ? (
-        <div className="flex flex-col gap-3">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-20 w-full rounded-2xl" />
-          ))}
-        </div>
+        <ListSkeleton />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : (list?.length ?? 0) === 0 ? (
         <EmptyState
           icon={Cake}

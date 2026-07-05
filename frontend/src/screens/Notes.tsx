@@ -11,11 +11,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "../components/EmptyState";
+import { ErrorState } from "@/components/QueryState";
 
 export function Notes() {
   const { user } = useAuth();
   const { selected, picker } = usePersonPicker();
-  const { data: notes, isLoading } = useNotes(selected);
+  const { data: notes, isLoading, isError, refetch } = useNotes(selected);
   const [draft, setDraft] = useState("");
   const add = useApiMutation((body: string) => api.post(`/api/people/${selected}/notes`, { body }),
     { success: "Note added", invalidate: [keys.notes(selected ?? 0)], onDone: () => setDraft("") });
@@ -35,7 +36,8 @@ export function Notes() {
         </Button>
       </Card>
       {isLoading && <Skeleton className="h-24 w-full rounded-2xl" />}
-      {!isLoading && (notes?.length ?? 0) === 0 && (
+      {isError && <ErrorState onRetry={refetch} />}
+      {!isLoading && !isError && (notes?.length ?? 0) === 0 && (
         <EmptyState icon={NotebookPen} title="No notes yet" hint="Notes you leave here are shared with the family." />
       )}
       <div className="flex flex-col gap-3">

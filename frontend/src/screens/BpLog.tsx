@@ -15,6 +15,7 @@ import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { BpChart } from "../components/BpChart";
+import { ErrorState } from "@/components/QueryState";
 import { cn } from "@/lib/utils";
 
 interface Reading {
@@ -97,7 +98,7 @@ export function BpLog() {
   const [tDiaHigh, setTDiaHigh] = useState("");
   const [tLabel, setTLabel] = useState("");
 
-  const { data } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: keys.bp(selected ?? -1, days),
     queryFn: () => api.get<{ readings: Reading[]; target: Target | null }>(`/api/people/${selected}/bp?days=${days}`),
     enabled: selected != null,
@@ -183,7 +184,11 @@ export function BpLog() {
         </Button>
       </div>
 
-      <BpChart readings={readings} target={target} showPulse={showPulse} />
+      {isError ? (
+        <ErrorState onRetry={refetch} />
+      ) : (
+        <BpChart readings={readings} target={target} showPulse={showPulse} />
+      )}
 
       {isAdmin && (
         <Card className="flex flex-col gap-4 p-5">

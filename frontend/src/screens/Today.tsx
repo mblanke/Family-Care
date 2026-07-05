@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PersonBadge } from "../components/PersonBadge";
 import { StatCard } from "@/components/StatCard";
+import { ErrorState } from "@/components/QueryState";
 import { CareFeed } from "@/components/CareFeed";
 import { TalkToBoard } from "@/components/TalkToBoard";
 import { EnablePushButton } from "@/components/EnablePushButton";
@@ -25,7 +26,7 @@ function greetingFor(hour: number): string {
 }
 
 export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; onNavigate?: (tab: string) => void } = {}) {
-  const { data, isLoading } = useToday();
+  const { data, isLoading, isError, refetch } = useToday();
   const { map } = usePeopleMap();
   const now = useNow();
   const { user } = useAuth();
@@ -34,7 +35,14 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
     { success: "Marked picked up", invalidate: [keys.today] },
   );
 
-  if (isLoading || !data) return <TodaySkeleton />;
+  if (isLoading) return <TodaySkeleton />;
+  if (isError || !data) {
+    return (
+      <div className="p-6">
+        <ErrorState onRetry={refetch} />
+      </div>
+    );
+  }
 
   const dateLine = now.toLocaleDateString(undefined, {
     weekday: "long",

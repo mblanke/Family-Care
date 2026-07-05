@@ -10,7 +10,6 @@ import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -19,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { EmptyState } from "@/components/EmptyState";
+import { ErrorState, ListSkeleton } from "@/components/QueryState";
 import { PersonBadge } from "../components/PersonBadge";
 import { staggerContainer, fadeUpItem } from "@/lib/motion";
 
@@ -48,7 +48,7 @@ const EMPTY_FORM = {
 export function Accounts() {
   const [form, setForm] = useState(EMPTY_FORM);
 
-  const { data: accts, isLoading } = useQuery({
+  const { data: accts, isLoading, isError, refetch } = useQuery({
     queryKey: keys.accounts,
     queryFn: () => api.get<Acct[]>("/api/accounts"),
   });
@@ -159,11 +159,9 @@ export function Accounts() {
       </Card>
 
       {isLoading ? (
-        <div className="flex flex-col gap-3">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-20 w-full rounded-2xl" />
-          ))}
-        </div>
+        <ListSkeleton />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : !accts || accts.length === 0 ? (
         <EmptyState icon={Users} title="No accounts yet" hint="Create the first account above." />
       ) : (

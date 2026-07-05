@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/EmptyState";
+import { ErrorState } from "@/components/QueryState";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScanReview } from "../admin/ScanReview";
 import { PillboxToday } from "@/components/PillboxToday";
@@ -73,7 +74,7 @@ export function Medications() {
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: keys.medications(selected ?? -1),
     queryFn: () => api.get<{ regimen: Med[]; history: Change[] }>(`/api/people/${selected}/medications`),
     enabled: selected != null,
@@ -231,6 +232,8 @@ export function Medications() {
 
       {isLoading ? (
         <Skeleton className="h-32 w-full rounded-2xl" />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
       ) : activeMeds.length === 0 ? (
         <EmptyState icon={Pill} title="No medications yet" hint={isAdmin ? "Add one below or scan a label." : undefined} />
       ) : (
