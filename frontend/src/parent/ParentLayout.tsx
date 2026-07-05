@@ -1,7 +1,6 @@
 // parent/ParentLayout.tsx — today-first, fixed bottom tab bar, icon + label.
 // The bar lives in the layout flow (not position:fixed) so it can never overlap
 // content, and stays in the exact same place every visit — key for relearning.
-import { useState } from "react";
 import { motion } from "framer-motion";
 import { Home, ListChecks, ShoppingCart, Pill, HeartPulse, Phone, NotebookPen, type LucideIcon } from "lucide-react";
 import { Today } from "../screens/Today";
@@ -12,6 +11,7 @@ import { BpLog } from "../screens/BpLog";
 import { Contacts } from "../screens/Contacts";
 import { Notes } from "../screens/Notes";
 import { usePrefersReducedMotion } from "@/lib/motion";
+import { useTabParam } from "@/lib/useTabParam";
 import { cn } from "@/lib/utils";
 
 type Tab = "today" | "todo" | "grocery" | "meds" | "bp" | "contacts" | "notes";
@@ -25,8 +25,10 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "notes", label: "Notes", icon: NotebookPen },
 ];
 
+const TAB_IDS = TABS.map((t) => t.id);
+
 export function ParentLayout() {
-  const [tab, setTab] = useState<Tab>("today");
+  const [tab, setTab] = useTabParam<Tab>(TAB_IDS, "today");
   const reduced = usePrefersReducedMotion();
 
   return (

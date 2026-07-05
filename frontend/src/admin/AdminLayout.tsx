@@ -30,6 +30,7 @@ import { Accounts } from "./Accounts";
 import { Contacts } from "../screens/Contacts";
 import { Notes } from "../screens/Notes";
 import { Bills } from "../screens/Bills";
+import { useTabParam } from "@/lib/useTabParam";
 import { cn } from "@/lib/utils";
 
 type Tab =
@@ -59,8 +60,10 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "accounts", label: "Accounts", icon: Users },
 ];
 
+const TAB_IDS = TABS.map((t) => t.id);
+
 export function AdminLayout() {
-  const [tab, setTab] = useState<Tab>("today");
+  const [tab, setTab] = useTabParam<Tab>(TAB_IDS, "today");
   const [collapsed, setCollapsed] = useState(false);
 
   return (
