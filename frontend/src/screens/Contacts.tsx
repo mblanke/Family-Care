@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Phone,
   MapPin,
@@ -31,6 +33,8 @@ import {
 } from "@/components/ui/select";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorState } from "@/components/QueryState";
+import { contactSchema, type ContactForm } from "@/lib/schemas";
+import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 
 interface Contact {
   id: number;
@@ -87,23 +91,23 @@ function ContactCard({ c, canEdit, onDelete }: { c: Contact; canEdit: boolean; o
   );
 }
 
-const EMPTY_FORM = { name: "", role: "doctor", phone: "", is_emergency: false, address: "" };
+const EMPTY_FORM: ContactForm = { name: "", role: "doctor", phone: "", is_emergency: false, address: "" };
 
 export function Contacts() {
   const { user } = useAuth();
   const canEdit = user?.role === "admin" || user?.role === "family";
   const [toDelete, setToDelete] = useState<Contact | null>(null);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const form = useForm<ContactForm>({ resolver: zodResolver(contactSchema), defaultValues: EMPTY_FORM });
 
   const { data: list, isLoading, isError, refetch } = useQuery({
     queryKey: keys.contacts,
     queryFn: () => api.get<Contact[]>("/api/contacts"),
   });
 
-  const add = useApiMutation((f: typeof EMPTY_FORM) => api.post("/api/contacts", { ...f, address: f.address || null }), {
+  const add = useApiMutation((f: ContactForm) => api.post("/api/contacts", { ...f, address: f.address || null }), {
     success: "Contact added",
     invalidate: [keys.contacts],
-    onDone: () => setForm(EMPTY_FORM),
+    onDone: () => form.reset(EMPTY_FORM),
   });
   const remove = useApiMutation((c: Contact) => api.delete(`/api/contacts/${c.id}`), {
     success: "Contact removed",
@@ -150,36 +154,83 @@ export function Contacts() {
       {canEdit && (
         <Card className="flex max-w-xl flex-col gap-3 p-5">
           <h3 className="font-display text-big font-bold">Add a contact</h3>
-          <Input placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Name" />
-          <Input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} aria-label="Phone" />
-          <Input
-            placeholder="Address (optional)"
-            value={form.address}
-            onChange={(e) => setForm({ ...form, address: e.target.value })}
-            aria-label="Address"
-          />
-          <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v })}>
-            <SelectTrigger aria-label="Role">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(ROLE).map(([k, v]) => (
-                <SelectItem key={k} value={k}>
-                  {v.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <label className="flex items-center gap-3 text-big">
-            <Checkbox
-              checked={form.is_emergency}
-              onCheckedChange={(v) => setForm({ ...form, is_emergency: v === true })}
-            />
-            Emergency contact
-          </label>
-          <Button onClick={() => form.name && form.phone && add.mutate(form)} disabled={add.isPending}>
-            <Plus /> Add contact
-          </Button>
+          <Form {...form}>
+            <form className="flex flex-col gap-3" onSubmit={form.handleSubmit((f) => add.mutate(f))}>
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormControl>
+                      <Input placeholder="Name" aria-label="Name" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="phone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormControl>
+                      <Input placeholder="Phone" aria-label="Phone" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="address"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormControl>
+                      <Input placeholder="Address (optional)" aria-label="Address" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="role"
+                render={({ field }) => (
+                  <FormItem>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger aria-label="Role">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {Object.entries(ROLE).map(([k, v]) => (
+                          <SelectItem key={k} value={k}>
+                            {v.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="is_emergency"
+                render={({ field }) => (
+                  <FormItem>
+                    <label className="flex items-center gap-3 text-big">
+                      <Checkbox checked={field.value} onCheckedChange={(v) => field.onChange(v === true)} />
+                      Emergency contact
+                    </label>
+                  </FormItem>
+                )}
+              />
+              <Button type="submit" disabled={add.isPending}>
+                <Plus /> Add contact
+              </Button>
+            </form>
+          </Form>
         </Card>
       )}
 

@@ -5,7 +5,6 @@ import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { usePersonPicker } from "../lib/personPicker";
 import { keys, useApiMutation } from "@/api/hooks";
-import { notify } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -16,6 +15,7 @@ import { ErrorState } from "@/components/QueryState";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScanReview } from "../admin/ScanReview";
 import { PillboxToday } from "@/components/PillboxToday";
+import { DoseChangeDialog, StopMedDialog, MedNoteDialog } from "@/components/MedDialogs";
 import type { MedPickup } from "../api/types";
 
 interface Med {
@@ -142,41 +142,25 @@ export function Medications() {
     setTimes.mutate({ id: m.id, times: next });
   }
 
-  // Dose/stop/note are recorded verbatim — keep the simple prompt flow (the app
-  // never validates clinical values), just route feedback through toasts.
-  async function changeDose(m: Med) {
-    const nd = prompt(`New dose for ${m.name} (current: ${m.dose}).\nRecorded verbatim — the app does not check doses.`);
-    if (!nd) return;
-    const reason = prompt("Reason (optional, e.g. 'Dr. Lee reduced')") || null;
-    try {
-      await api.post(`/api/medications/${m.id}/dose`, { new_dose: nd, reason });
-      notify.success("Dose change recorded");
-      refresh();
-    } catch (e) {
-      notify.error(e);
-    }
-  }
-  async function stopMed(m: Med) {
-    const reason = prompt(`Stop ${m.name}? Reason (optional)`) || null;
-    try {
-      await api.post(`/api/medications/${m.id}/stop`, { reason });
-      notify.success("Medication stopped");
-      refresh();
-    } catch (e) {
-      notify.error(e);
-    }
-  }
-  async function addNote() {
-    const summary = window.prompt("Add a note to the medication history (recorded verbatim):");
-    if (!summary) return;
-    try {
-      await api.post(`/api/people/${selected}/medications/note`, { summary });
-      notify.success("Note added");
-      refresh();
-    } catch (e) {
-      notify.error(e);
-    }
-  }
+  // Dose/stop/note dialogs — values are recorded verbatim (the app never
+  // validates clinical content), but entry now happens in proper dialogs.
+  const [doseMed, setDoseMed] = useState<Med | null>(null);
+  const [stopTarget, setStopTarget] = useState<Med | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+
+  const changeDose = useApiMutation(
+    (v: { id: number; new_dose: string; reason: string | null }) =>
+      api.post(`/api/medications/${v.id}/dose`, { new_dose: v.new_dose, reason: v.reason }),
+    { success: "Dose change recorded", invalidate: [["medications"]], onDone: () => setDoseMed(null) },
+  );
+  const stopMed = useApiMutation(
+    (v: { id: number; reason: string | null }) => api.post(`/api/medications/${v.id}/stop`, { reason: v.reason }),
+    { success: "Medication stopped", invalidate: [["medications"]], onDone: () => setStopTarget(null) },
+  );
+  const addNote = useApiMutation(
+    (summary: string) => api.post(`/api/people/${selected}/medications/note`, { summary }),
+    { success: "Note added", invalidate: [["medications"]], onDone: () => setNoteOpen(false) },
+  );
 
   const activeMeds = regimen.filter((m) => m.active);
   const stoppedMeds = regimen.filter((m) => !m.active);
@@ -237,9 +221,57 @@ export function Medications() {
       ) : activeMeds.length === 0 ? (
         <EmptyState icon={Pill} title="No medications yet" hint={isAdmin ? "Add one below or scan a label." : undefined} />
       ) : (
-        <Card className="overflow-x-auto p-4">
+        <Card className="p-4">
+          {/* Phones: one stacked card per med — no horizontal scrolling. */}
+          <div className="flex flex-col gap-4 md:hidden">
+            {activeMeds.map((m) => (
+              <div key={m.id} className="flex flex-col gap-2 border-b-2 border-border pb-4 last:border-b-0 last:pb-0">
+                <p className="text-base font-semibold">
+                  {m.name} <span className="font-normal text-muted-foreground">· {m.dose}</span>
+                  {m.prn ? <span className="text-muted-foreground"> (as needed)</span> : ""}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {SLOTS.map(([key, label]) => {
+                    const qty = m.times[key] ?? 0;
+                    return isAdmin ? (
+                      <label key={key} className="flex items-center justify-between gap-2 rounded-xl bg-muted px-3 py-1">
+                        <span className="text-base">{label}</span>
+                        <Select value={String(qty)} onValueChange={(v) => setQty(m, key, Number(v))}>
+                          <SelectTrigger className="w-16 justify-center" aria-label={`${m.name}: ${label}`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {QTY_OPTIONS.map(([v, l]) => (
+                              <SelectItem key={v} value={v}>{l}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </label>
+                    ) : (
+                      <div key={key} className="flex items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2">
+                        <span className="text-base">{label}</span>
+                        <span className="text-big font-semibold">{qty ? fmtQty(qty) : "–"}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                {isAdmin && (
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setDoseMed(m)} aria-label={`Change dose of ${m.name}`}>
+                      Dose
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => setStopTarget(m)} aria-label={`Stop ${m.name}`}>
+                      Stop
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Tablets and up: the pillbox grid. */}
           <div
-            className="grid min-w-[36rem] items-center gap-x-3 gap-y-1"
+            className="hidden items-center gap-x-3 gap-y-1 md:grid"
             style={{ gridTemplateColumns: `minmax(9rem,1fr) repeat(${SLOTS.length}, auto)${isAdmin ? " auto" : ""}` }}
           >
             {/* header row */}
@@ -278,10 +310,10 @@ export function Medications() {
                 })}
                 {isAdmin && (
                   <div className="flex justify-end gap-1">
-                    <Button variant="ghost" size="sm" onClick={() => changeDose(m)} aria-label={`Change dose of ${m.name}`}>
+                    <Button variant="ghost" size="sm" onClick={() => setDoseMed(m)} aria-label={`Change dose of ${m.name}`}>
                       Dose
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => stopMed(m)} aria-label={`Stop ${m.name}`}>
+                    <Button variant="ghost" size="sm" onClick={() => setStopTarget(m)} aria-label={`Stop ${m.name}`}>
                       Stop
                     </Button>
                   </div>
@@ -362,7 +394,7 @@ export function Medications() {
             <Button onClick={() => setAdding(true)}>
               <Plus /> Add medication
             </Button>
-            <Button variant="outline" onClick={addNote}>
+            <Button variant="outline" onClick={() => setNoteOpen(true)}>
               <NotebookPen /> Add note
             </Button>
           </div>
@@ -376,6 +408,25 @@ export function Medications() {
           ))}
         </ul>
       </section>
+
+      <DoseChangeDialog
+        med={doseMed}
+        busy={changeDose.isPending}
+        onClose={() => setDoseMed(null)}
+        onSubmit={(new_dose, reason) => doseMed && changeDose.mutate({ id: doseMed.id, new_dose, reason })}
+      />
+      <StopMedDialog
+        med={stopTarget}
+        busy={stopMed.isPending}
+        onClose={() => setStopTarget(null)}
+        onSubmit={(reason) => stopTarget && stopMed.mutate({ id: stopTarget.id, reason })}
+      />
+      <MedNoteDialog
+        open={noteOpen}
+        busy={addNote.isPending}
+        onClose={() => setNoteOpen(false)}
+        onSubmit={(summary) => addNote.mutate(summary)}
+      />
     </div>
   );
 }

@@ -1,9 +1,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { Receipt, Trash2, Plus } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { keys, useApiMutation } from "@/api/hooks";
+import { billSchema, type BillForm } from "@/lib/schemas";
+import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -46,13 +50,13 @@ function shortDate(iso: string): string {
   return `${MONTH_NAMES[m - 1].slice(0, 3)} ${d}`;
 }
 
-const EMPTY_FORM = {
+const EMPTY_FORM: BillForm = {
   name: "",
   holder: "",
-  cadence: "monthly" as "monthly" | "annual",
-  month: "" as string,
-  due_day_start: "" as string,
-  due_day_end: "" as string,
+  cadence: "monthly",
+  month: "",
+  due_day_start: "",
+  due_day_end: "",
 };
 
 function BillCard({
@@ -116,7 +120,8 @@ export function Bills() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const [toDelete, setToDelete] = useState<Bill | null>(null);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const form = useForm<BillForm>({ resolver: zodResolver(billSchema), defaultValues: EMPTY_FORM });
+  const cadence = form.watch("cadence");
 
   const { data: list, isLoading, isError, refetch } = useQuery({
     queryKey: keys.bills,
@@ -124,7 +129,7 @@ export function Bills() {
   });
 
   const add = useApiMutation(
-    (f: typeof EMPTY_FORM) =>
+    (f: BillForm) =>
       api.post("/api/bills", {
         name: f.name,
         holder: f.holder || null,
@@ -136,7 +141,7 @@ export function Bills() {
     {
       success: "Bill added",
       invalidate: [keys.bills],
-      onDone: () => setForm(EMPTY_FORM),
+      onDone: () => form.reset(EMPTY_FORM),
     },
   );
 
@@ -154,9 +159,6 @@ export function Bills() {
       invalidate: [keys.bills, keys.today],
     },
   );
-
-  const canSubmit =
-    !!form.name && !!form.due_day_start && (form.cadence !== "annual" || !!form.month);
 
   return (
     <div className="flex flex-col gap-6 p-6">
@@ -198,73 +200,125 @@ export function Bills() {
       {isAdmin && (
         <Card className="flex max-w-xl flex-col gap-3 p-5">
           <h3 className="font-display text-big font-bold">Add a bill</h3>
-          <Input
-            placeholder="Bill name"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            aria-label="Bill name"
-          />
-          <Input
-            placeholder="Holder (optional)"
-            value={form.holder}
-            onChange={(e) => setForm({ ...form, holder: e.target.value })}
-            aria-label="Holder"
-          />
-          <Select
-            value={form.cadence}
-            onValueChange={(v: "monthly" | "annual") =>
-              setForm({ ...form, cadence: v, month: "" })
-            }
-          >
-            <SelectTrigger aria-label="Cadence">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="monthly">Monthly</SelectItem>
-              <SelectItem value="annual">Annual</SelectItem>
-            </SelectContent>
-          </Select>
-          {form.cadence === "annual" && (
-            <Select
-              value={form.month}
-              onValueChange={(v) => setForm({ ...form, month: v })}
-            >
-              <SelectTrigger aria-label="Month">
-                <SelectValue placeholder="Select month" />
-              </SelectTrigger>
-              <SelectContent>
-                {MONTH_NAMES.map((m, i) => (
-                  <SelectItem key={i + 1} value={String(i + 1)}>
-                    {m}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          <Input
-            type="number"
-            placeholder="Due day start (1–31)"
-            value={form.due_day_start}
-            onChange={(e) => setForm({ ...form, due_day_start: e.target.value })}
-            aria-label="Due day start"
-            min={1}
-            max={31}
-          />
-          <Input
-            type="number"
-            placeholder="Due day end (optional)"
-            value={form.due_day_end}
-            onChange={(e) => setForm({ ...form, due_day_end: e.target.value })}
-            aria-label="Due day end"
-            min={1}
-            max={31}
-          />
-          <Button
-            onClick={() => canSubmit && add.mutate(form)}
-            disabled={add.isPending || !canSubmit}
-          >
-            <Plus /> Add bill
-          </Button>
+          <Form {...form}>
+            <form className="flex flex-col gap-3" onSubmit={form.handleSubmit((f) => add.mutate(f))}>
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormControl>
+                      <Input placeholder="Bill name" aria-label="Bill name" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="holder"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormControl>
+                      <Input placeholder="Holder (optional)" aria-label="Holder" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="cadence"
+                render={({ field }) => (
+                  <FormItem>
+                    <Select
+                      value={field.value}
+                      onValueChange={(v) => {
+                        field.onChange(v);
+                        form.setValue("month", "");
+                      }}
+                    >
+                      <FormControl>
+                        <SelectTrigger aria-label="Cadence">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="monthly">Monthly</SelectItem>
+                        <SelectItem value="annual">Annual</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </FormItem>
+                )}
+              />
+              {cadence === "annual" && (
+                <FormField
+                  control={form.control}
+                  name="month"
+                  render={({ field }) => (
+                    <FormItem>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger aria-label="Month">
+                            <SelectValue placeholder="Select month" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {MONTH_NAMES.map((m, i) => (
+                            <SelectItem key={i + 1} value={String(i + 1)}>
+                              {m}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+              <FormField
+                control={form.control}
+                name="due_day_start"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        placeholder="Due day start (1–31)"
+                        aria-label="Due day start"
+                        min={1}
+                        max={31}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="due_day_end"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormControl>
+                      <Input
+                        type="number"
+                        placeholder="Due day end (optional)"
+                        aria-label="Due day end"
+                        min={1}
+                        max={31}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <Button type="submit" disabled={add.isPending}>
+                <Plus /> Add bill
+              </Button>
+            </form>
+          </Form>
         </Card>
       )}
 
