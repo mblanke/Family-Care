@@ -50,6 +50,16 @@ export function installDemo() {
     { id: 1, name: "Grandpa Joe", month: today.getMonth() + 1, day: Math.min(28, today.getDate() + 8), year: 1945 },
     { id: 2, name: "Sarah", month: today.getMonth() + 1, day: Math.min(28, today.getDate() + 20), year: 1990 },
   ];
+  let bills = [
+    { id: 1, name: "Hydro", holder: "Dad", cadence: "monthly", month: null, due_day_start: 20, due_day_end: 25, paid: false, next_due: isoAt(shift(6), 0, 0).slice(0, 10) },
+    { id: 2, name: "House insurance", holder: null, cadence: "annual", month: 9, due_day_start: 1, due_day_end: null, paid: true, next_due: isoAt(shift(60), 0, 0).slice(0, 10) },
+  ];
+  let notes = [
+    { id: 1, person_id: 2, author_user_id: 1, author_name: "Alex", body: "Mom's physio said to keep up the ankle exercises.", created_at: isoAt(shift(-1), 17, 30) },
+  ];
+  // Pillbox: slots come from the regimen below; taken-state is stateful so tapping works.
+  const takenSlots = new Set<string>(["morning"]);
+  const fullDays = [-6, -5, -3, -2, -1]; // which of the last 7 days were fully taken
 
   // Appointments: each is a concrete occurrence with a real date near today.
   const appts = [
@@ -79,9 +89,9 @@ export function installDemo() {
 
   const meds = {
     regimen: [
-      { id: 9, name: "Amlodipine", dose: "5 mg", slot: "morning", purpose: "Blood pressure", prescriber: "Dr. Lee", prn: false, active: true, pack_pickup: null },
-      { id: 10, name: "Atorvastatin", dose: "20 mg", slot: "bedtime", purpose: "Cholesterol", prescriber: "Dr. Lee", prn: false, active: true, pack_pickup: null },
-      { id: 11, name: "Acetaminophen", dose: "500 mg", slot: "noon", purpose: "Pain, as needed", prescriber: null, prn: true, active: true, pack_pickup: null },
+      { id: 9, name: "Amlodipine", dose: "5 mg", slot: "morning", times: { morning: 1 }, purpose: "Blood pressure", prescriber: "Dr. Lee", prn: false, active: true, pack_pickup: null },
+      { id: 10, name: "Atorvastatin", dose: "20 mg", slot: "bedtime", times: { bedtime: 1 }, purpose: "Cholesterol", prescriber: "Dr. Lee", prn: false, active: true, pack_pickup: null },
+      { id: 11, name: "Acetaminophen", dose: "500 mg", slot: "noon", times: {}, purpose: "Pain, as needed", prescriber: null, prn: true, active: true, pack_pickup: null },
     ],
     history: [
       { id: 1, change_type: "added", summary: "Started Amlodipine 5 mg (morning)", reason: null, recorded_at: isoAt(shift(-30), 10, 0), medication_id: 9 },
@@ -107,6 +117,10 @@ export function installDemo() {
     Promise.resolve(new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }));
 
   const openTodos = () => todos.filter((t) => !t.done);
+  const demoSlots = () => [
+    { slot: "morning", due: true, taken: takenSlots.has("morning") },
+    { slot: "bedtime", due: true, taken: takenSlots.has("bedtime") },
+  ];
 
   const orig = window.fetch.bind(window);
   window.fetch = (input: RequestInfo | URL, opts?: RequestInit) => {
@@ -134,7 +148,84 @@ export function installDemo() {
         rides_today: occ0.filter((o) => o.needs_ride),
         open_todos: openTodos(),
         upcoming_birthdays: [{ birthday_id: 1, name: "Grandpa Joe", next_date: isoAt(shift(8), 0, 0).slice(0, 10), days_until: 8, turning: today.getFullYear() - 1945 }],
+        bills_due: bills.filter((b) => !b.paid).map((b) => ({ id: b.id, name: b.name, holder: b.holder, day_label: `${b.due_day_start}th–${b.due_day_end}th` })),
+        med_pickups_due: [{ person_id: 1, person_name: "Dad", next_pickup: isoAt(shift(1), 0, 0).slice(0, 10) }],
+        new_notes_count: notes.length,
       });
+    }
+
+    // app config: demo has no real backend, so the optional integrations are off.
+    if (path.endsWith("/api/config")) {
+      return J({ voice_enabled: false, scan_enabled: false, push_enabled: false, vapid_public_key: "" });
+    }
+
+    // care feed — a calm sample of the "needs attention" list
+    if (path.endsWith("/api/care/feed")) {
+      return J({
+        nudges: [
+          { key: "meds_due:1:morning", kind: "meds_due", title: "Dad's breakfast pills", body: "Not marked taken yet today.", priority: 1, person_id: 1, deep_link: "/?tab=meds" },
+          { key: "bill_due:1", kind: "bill_due", title: "Hydro bill window", body: "Due the 20th–25th.", priority: 4, person_id: null, deep_link: "/?tab=bills" },
+        ],
+      });
+    }
+
+    // pillbox (stateful) + adherence strip
+    if ((mm = path.match(/\/api\/people\/\d+\/med-admin\/(\w+)$/)) && m === "DELETE") {
+      takenSlots.delete(mm[1]);
+      return J({ on: isoAt(today, 0, 0).slice(0, 10), slots: demoSlots() });
+    }
+    if (path.match(/\/api\/people\/\d+\/med-admin$/)) {
+      if (m === "POST") takenSlots.add(body.slot);
+      return J({ on: isoAt(today, 0, 0).slice(0, 10), slots: demoSlots() });
+    }
+    if (path.match(/\/api\/people\/\d+\/med-adherence$/)) {
+      return J({
+        days: Array.from({ length: 7 }, (_, i) => {
+          const offset = i - 6; // oldest first, ending today
+          const full = fullDays.includes(offset);
+          const takenToday = takenSlots.size;
+          return {
+            on: isoAt(shift(offset), 0, 0).slice(0, 10),
+            due: 2,
+            taken: offset === 0 ? takenToday : full ? 2 : 1,
+          };
+        }),
+      });
+    }
+    if (path.endsWith("/api/med-pickups")) {
+      return J([{ person_id: 1, person_name: "Dad", cadence: "monthly", next_pickup: isoAt(shift(1), 0, 0).slice(0, 10), active: true }]);
+    }
+
+    // bills
+    if ((mm = path.match(/\/api\/bills\/(\d+)\/paid/))) {
+      const b = bills.find((x) => x.id === +mm![1]);
+      if (b) b.paid = body.paid;
+      return J({});
+    }
+    if ((mm = path.match(/\/api\/bills\/(\d+)$/)) && m === "DELETE") {
+      bills = bills.filter((x) => x.id !== +mm![1]);
+      return J({}, 204);
+    }
+    if (path.endsWith("/api/bills")) {
+      if (m === "POST") {
+        bills.push({ id: nextId++, paid: false, next_due: isoAt(shift(20), 0, 0).slice(0, 10), month: null, due_day_end: null, holder: null, ...body });
+        return J({});
+      }
+      return J(bills);
+    }
+
+    // notes
+    if ((mm = path.match(/\/api\/notes\/(\d+)$/)) && m === "DELETE") {
+      notes = notes.filter((n) => n.id !== +mm![1]);
+      return J({}, 204);
+    }
+    if ((mm = path.match(/\/api\/people\/(\d+)\/notes$/))) {
+      const pid = +mm[1];
+      if (m === "POST") {
+        notes.push({ id: nextId++, person_id: pid, author_user_id: me.user.id, author_name: me.user.display_name, body: body.body, created_at: isoAt(today, today.getHours(), today.getMinutes()) });
+        return J({});
+      }
+      return J(notes.filter((n) => n.person_id === pid));
     }
 
     // appointments range
@@ -240,7 +331,7 @@ export function installDemo() {
   const note = document.createElement("div");
   note.textContent = "Demo mode — sample data, no backend";
   note.style.cssText =
-    "position:fixed;bottom:88px;left:50%;transform:translateX(-50%);z-index:9999;background:#1f6feb;color:#fff;font:600 13px Inter,sans-serif;padding:6px 14px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.2);pointer-events:none;opacity:.92";
+    "position:fixed;bottom:88px;left:50%;transform:translateX(-50%);z-index:9999;background:#0c718d;color:#fff;font:600 13px Inter,sans-serif;padding:6px 14px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.2);pointer-events:none;opacity:.92";
   window.addEventListener("DOMContentLoaded", () => document.body.appendChild(note));
   setTimeout(() => document.body.appendChild(note), 300);
 }
