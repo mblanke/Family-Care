@@ -12,3 +12,5 @@ from app.models.bill import Bill  # noqa: F401
 from app.models.med_pickup import MedPickup  # noqa: F401
 from app.models.med_admin import MedAdministration  # noqa: F401
 from app.models.push import PushSubscription, NudgeSend  # noqa: F401
+from app.models.checkin import DailyCheckin  # noqa: F401
+from app.models.photo import Photo  # noqa: F401

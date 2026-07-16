@@ -89,11 +89,13 @@ def test_nudges_sorted_by_priority(db):
     bills.create(db, name="Hydro", due_day_start=28)          # priority 4
     meds.add_med(db, person_id=p.id, name="Amlodipine", dose="10 mg", slot="morning",
                  recorded_by=u.id, times={"morning": 1.0})     # priority 1
-    nudges = care_brain.evaluate(db, now=NOW, today=TODAY)
+    # checkin_cutoff_hour=0 keeps this test about med/bill ordering; the
+    # no-activity nudge has its own suite (test_checkin.py).
+    nudges = care_brain.evaluate(db, now=NOW, today=TODAY, checkin_cutoff_hour=0)
     priorities = [n.priority for n in nudges]
     assert priorities == sorted(priorities)
     assert nudges[0].kind == "meds_due"
 
 
 def test_empty_when_nothing_pending(db):
-    assert care_brain.evaluate(db, now=NOW, today=TODAY) == []
+    assert care_brain.evaluate(db, now=NOW, today=TODAY, checkin_cutoff_hour=0) == []

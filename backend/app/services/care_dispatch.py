@@ -26,7 +26,8 @@ def _already_sent(db: Session, key: str) -> bool:
 def dispatch(db: Session, *, now: datetime, today: date) -> dict:
     """Evaluate + deliver. Returns a small summary for logging/the manual-run endpoint."""
     s = get_settings()
-    nudges = care_brain.evaluate(db, now=now, today=today, bp_stale_days=s.bp_stale_days)
+    nudges = care_brain.evaluate(db, now=now, today=today, bp_stale_days=s.bp_stale_days,
+                                 checkin_cutoff_hour=s.checkin_cutoff_hour)
     fresh = [n for n in nudges if not _already_sent(db, n.key)]
 
     deliveries = 0

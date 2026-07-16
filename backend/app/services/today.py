@@ -21,11 +21,12 @@ def today_rollup(db: Session, today: date) -> dict:
 
 def today_reminders(db: Session, *, now: datetime, today: date) -> dict:
     cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=24)
-    from app.services import notes
+    from app.services import checkin, notes
     return {
         "new_notes_count": notes.count_recent(db, since=cutoff),
         "bills_due": bills.due_soon(db, today=today, within_days=7),
         "med_pickups_due": med_pickups.due_soon(db, today=today, within_days=3),
+        "checked_in_today": checkin.checked_in(db, on=today),
     }
 
 

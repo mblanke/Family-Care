@@ -17,8 +17,10 @@ def feed(db: Session = Depends(get_db), _: User = Depends(current_user)):
     """What needs attention right now — the on-screen, always-available version of the
     same nudges the scheduler pushes. Works even when notifications are off (degraded mode)."""
     now = local_now()
-    bp_stale_days = getattr(get_settings(), "bp_stale_days", 3)
-    nudges = care_brain.evaluate(db, now=now, today=now.date(), bp_stale_days=bp_stale_days)
+    s = get_settings()
+    nudges = care_brain.evaluate(db, now=now, today=now.date(),
+                                 bp_stale_days=getattr(s, "bp_stale_days", 3),
+                                 checkin_cutoff_hour=getattr(s, "checkin_cutoff_hour", 12))
     return CareFeedOut(nudges=[n.to_dict() for n in nudges])
 
 

@@ -27,6 +27,7 @@ class TodayOut(BaseModel):
     new_notes_count: int
     bills_due: list[BillDueOut]
     med_pickups_due: list[PickupDueOut]
+    checked_in_today: bool = False
 
 
 class DayOut(BaseModel):

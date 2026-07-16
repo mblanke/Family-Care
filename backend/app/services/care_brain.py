@@ -19,7 +19,7 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy.orm import Session
 
 from app.models.medication import SLOT_LABELS
-from app.services import appointments, bills, bp, med_admin, med_pickups, notes, people
+from app.services import appointments, bills, bp, checkin, med_admin, med_pickups, notes, people
 
 # ───────────────────────────── policy knobs ──────────────────────────────────
 # This block encodes how THIS family actually runs — the one place domain knowledge lives.
@@ -29,6 +29,7 @@ SLOT_READY_HOUR = {"morning": 9, "noon": 12, "evening": 18, "bedtime": 21}
 
 # Lower number = surfaced higher / pushed first. Ties break by the order produced below.
 PRIORITY = {
+    "checkin_missing": 0,  # no sign of life on the board — the one nudge aimed at the kids
     "meds_due": 1,
     "ride_tomorrow": 1,
     "bp_out_of_range": 2,
@@ -71,11 +72,24 @@ def _md(d: date) -> str:
 
 
 def evaluate(
-    db: Session, *, now: datetime, today: date, bp_stale_days: int = 3
+    db: Session, *, now: datetime, today: date, bp_stale_days: int = 3,
+    checkin_cutoff_hour: int = 12,
 ) -> list[Nudge]:
     """Return today's nudges, most urgent first. `now`/`today` are family-local (see app.clock)."""
     out: list[Nudge] = []
     ppl = [p for p in people.list_people(db) if p.is_active]
+
+    # 0. Wellness: no sign of life on the board past the cutoff hour. Any activity
+    #    (check-in tap, pillbox mark, BP log) suppresses it. 0 disables the check.
+    if checkin_cutoff_hour and now.hour >= checkin_cutoff_hour and not checkin.any_activity(db, on=today):
+        out.append(Nudge(
+            key=f"checkin:{today.isoformat()}",
+            kind="checkin_missing",
+            title="No sign of activity today",
+            body="Nobody has used the board yet today — maybe give them a ring.",
+            priority=_p("checkin_missing"),
+            deep_link="/?tab=today",
+        ))
 
     # 1. Pills still untaken past their time of day, per person/slot.
     for p in ppl:
