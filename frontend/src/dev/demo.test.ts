@@ -23,12 +23,13 @@ describe("demo mode fetch shim", () => {
     expect(typeof t.new_notes_count).toBe("number");
   });
 
-  it("serves /api/config with all optional integrations off", async () => {
+  it("serves /api/config with LLM/push off and weather mocked on", async () => {
     expect(await get("/api/config")).toEqual({
       voice_enabled: false,
       scan_enabled: false,
       push_enabled: false,
       vapid_public_key: "",
+      weather_enabled: true,
     });
   });
 
@@ -80,5 +81,28 @@ describe("demo mode fetch shim", () => {
 
   it("med-pickups returns a list (admin meds screen prefill)", async () => {
     expect(Array.isArray(await get("/api/med-pickups"))).toBe(true);
+  });
+
+  it("check-in is stateful and reflected in /api/today", async () => {
+    expect((await get("/api/today")).checked_in_today).toBe(false);
+    await fetch("/api/checkin", { method: "POST" });
+    expect((await get("/api/today")).checked_in_today).toBe(true);
+  });
+
+  it("serves weather and flags it enabled in config", async () => {
+    expect((await get("/api/config")).weather_enabled).toBe(true);
+    const w = await get("/api/weather");
+    expect(typeof w.temp).toBe("number");
+    expect(typeof w.condition).toBe("string");
+  });
+
+  it("ride claim is stateful across occurrence reads", async () => {
+    await fetch("/api/appointments/1/ride-claim", { method: "POST", body: JSON.stringify({ claim: true }) });
+    const t = await get("/api/today");
+    const appt = t.appointments.find((a: { appointment_id: number }) => a.appointment_id === 1);
+    if (appt) expect(appt.driver_name).toBeTruthy();
+    const week = await get("/api/week");
+    const run = week.driver_runs.find((a: { appointment_id: number }) => a.appointment_id === 1);
+    expect(run.driver_name).toBeTruthy();
   });
 });

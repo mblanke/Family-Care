@@ -9,6 +9,8 @@ export interface Occurrence {
   for_both: boolean;
   needs_ride: boolean;
   notes: string | null;
+  driver_user_id: number | null;
+  driver_name: string | null;
 }
 export interface Todo {
   id: number;
@@ -44,6 +46,7 @@ export interface TodayData {
   new_notes_count: number;
   bills_due: BillDue[];
   med_pickups_due: PickupDue[];
+  checked_in_today: boolean;
 }
 export interface WeekDay {
   date: string;
@@ -69,7 +72,7 @@ export interface PersonApi {
 }
 export type NudgeKind =
   | "meds_due" | "ride_tomorrow" | "bp_out_of_range" | "bp_stale"
-  | "bill_due" | "pickup_due" | "note_unack";
+  | "bill_due" | "pickup_due" | "note_unack" | "checkin_missing";
 export interface Nudge {
   key: string;
   kind: NudgeKind;
@@ -82,3 +85,5 @@ export interface Nudge {
 export interface CareFeed { nudges: Nudge[]; }
 export interface SlotStatus { slot: string; due: boolean; taken: boolean; }
 export interface DayAdmin { on: string; slots: SlotStatus[]; }
+export interface FamilyPhoto { id: number; caption: string | null; created_at: string; }
+export interface Weather { temp: number; condition: string; high: number; low: number; }

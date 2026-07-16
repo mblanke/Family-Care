@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
-import { CalendarClock, Car, ListTodo, Cake, MapPin, Receipt, Pill, NotebookPen } from "lucide-react";
-import { useToday, usePeopleMap, useApiMutation, keys } from "@/api/hooks";
+import { CalendarClock, Car, ListTodo, Cake, MapPin, Receipt, Pill, NotebookPen, Volume2 } from "lucide-react";
+import { useCareFeed, useToday, usePeopleMap, useApiMutation, keys } from "@/api/hooks";
 import { api } from "../api/client";
 import type { Occurrence, BillDue, PickupDue } from "../api/types";
 import type { Person } from "../lib/people";
@@ -15,8 +15,13 @@ import { PersonBadge } from "../components/PersonBadge";
 import { StatCard } from "@/components/StatCard";
 import { ErrorState } from "@/components/QueryState";
 import { CareFeed } from "@/components/CareFeed";
+import { CheckinCard } from "@/components/CheckinCard";
+import { WeatherChip } from "@/components/WeatherChip";
+import { PhotoCard } from "@/components/PhotoCard";
 import { TalkToBoard } from "@/components/TalkToBoard";
 import { EnablePushButton } from "@/components/EnablePushButton";
+import { composeDaySummary } from "@/lib/readDay";
+import { speak, speechSynthesisSupported } from "@/lib/voice";
 import { staggerContainer, fadeUpItem } from "@/lib/motion";
 import { daypartFor, DAYPART } from "@/lib/daylight";
 import { cn } from "@/lib/utils";
@@ -29,6 +34,7 @@ function greetingFor(hour: number): string {
 
 export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; onNavigate?: (tab: string) => void } = {}) {
   const { data, isLoading, isError, refetch } = useToday();
+  const { data: feed } = useCareFeed();
   const { map } = usePeopleMap();
   const now = useNow();
   const { user } = useAuth();
@@ -57,12 +63,28 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
   return (
     <div className="flex flex-col gap-6 p-6">
       <header className="flex items-start justify-between gap-3">
-        <div>
+        <div className="flex flex-col gap-1">
           <p className="text-base font-semibold text-muted-foreground">{greetingFor(now.getHours())}</p>
           <h2 className="font-display text-huge font-bold leading-tight">{dateLine}</h2>
+          <WeatherChip />
         </div>
-        <EnablePushButton />
+        <div className="flex flex-col items-end gap-2">
+          <EnablePushButton />
+          {speechSynthesisSupported() && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => speak(composeDaySummary(data, feed?.nudges ?? [], now))}
+              aria-label="Read me the day"
+            >
+              <Volume2 className="h-5 w-5" />
+              <span className="hidden sm:inline">Read the day</span>
+            </Button>
+          )}
+        </div>
       </header>
+
+      <CheckinCard checkedIn={data.checked_in_today} />
 
       <NextUp appt={next} person={next?.person_id != null ? map.get(next.person_id) : undefined} now={now} />
 
@@ -156,6 +178,8 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
         </motion.div>
       )}
 
+      <PhotoCard />
+
       {data.upcoming_birthdays.length > 0 && (
         <motion.section variants={staggerContainer} initial="hidden" animate="show" className="flex flex-col gap-3">
           <h3 className="font-display text-big font-bold">Coming up</h3>
@@ -201,7 +225,7 @@ function NextUp({ appt, person, now }: { appt?: Occurrence; person?: Person; now
         <p className="text-base font-bold uppercase tracking-wide">Next up · {part.label}</p>
         {appt?.needs_ride && (
           <Badge variant="outline" className="border-current bg-white/25 text-current">
-            <Car className="h-5 w-5" /> Needs a ride
+            <Car className="h-5 w-5" /> {appt.driver_name ? `${appt.driver_name} is driving` : "Needs a ride"}
           </Badge>
         )}
       </div>

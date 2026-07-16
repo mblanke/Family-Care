@@ -60,6 +60,8 @@ export function installDemo() {
   // Pillbox: slots come from the regimen below; taken-state is stateful so tapping works.
   const takenSlots = new Set<string>(["morning"]);
   const fullDays = [-6, -5, -3, -2, -1]; // which of the last 7 days were fully taken
+  let checkedIn = false; // wellness check-in, stateful
+  const drivers = new Map<number, string>(); // appointment_id -> claimed driver name
 
   // Appointments: each is a concrete occurrence with a real date near today.
   const appts = [
@@ -73,6 +75,7 @@ export function installDemo() {
   ];
   function occ(a: (typeof appts)[number]) {
     const d = shift(a.day);
+    const driver = drivers.get(a.appointment_id) ?? null;
     return {
       appointment_id: a.appointment_id,
       title: a.title,
@@ -83,6 +86,8 @@ export function installDemo() {
       for_both: a.for_both,
       needs_ride: a.needs_ride,
       notes: null,
+      driver_user_id: driver ? me.user.id : null,
+      driver_name: driver,
     };
   }
   const allOccurrences = () => appts.map(occ);
@@ -151,12 +156,36 @@ export function installDemo() {
         bills_due: bills.filter((b) => !b.paid).map((b) => ({ id: b.id, name: b.name, holder: b.holder, day_label: `${b.due_day_start}th–${b.due_day_end}th` })),
         med_pickups_due: [{ person_id: 1, person_name: "Dad", next_pickup: isoAt(shift(1), 0, 0).slice(0, 10) }],
         new_notes_count: notes.length,
+        checked_in_today: checkedIn,
       });
     }
 
-    // app config: demo has no real backend, so the optional integrations are off.
+    // app config: no LLM/push in the demo; weather is mocked so the chip shows.
     if (path.endsWith("/api/config")) {
-      return J({ voice_enabled: false, scan_enabled: false, push_enabled: false, vapid_public_key: "" });
+      return J({ voice_enabled: false, scan_enabled: false, push_enabled: false, vapid_public_key: "", weather_enabled: true });
+    }
+
+    // wellness check-in (stateful)
+    if (path.endsWith("/api/checkin")) {
+      checkedIn = true;
+      return J({ ok: true, checked_in_today: true });
+    }
+
+    // weather chip
+    if (path.endsWith("/api/weather")) {
+      return J({ temp: 21, condition: "Partly cloudy", high: 24, low: 15 });
+    }
+
+    // family photos: empty in the demo (the <img> tag bypasses this fetch shim,
+    // so listing fake ids would only render broken images).
+    if (path.endsWith("/api/photos")) return J([]);
+
+    // ride claiming (stateful)
+    if ((mm = path.match(/\/api\/appointments\/(\d+)\/ride-claim/))) {
+      const id = +mm[1];
+      if (body.claim) drivers.set(id, me.user.display_name);
+      else drivers.delete(id);
+      return J({ ok: true, driver_user_id: body.claim ? me.user.id : null });
     }
 
     // care feed — a calm sample of the "needs attention" list

@@ -2,7 +2,7 @@
 // It is the always-available counterpart to push notifications — works even when the
 // parents never granted notification permission. Tapping a nudge jumps to its tab.
 import { motion } from "framer-motion";
-import { Pill, Car, HeartPulse, Receipt, NotebookPen, type LucideIcon } from "lucide-react";
+import { Pill, Car, HeartPulse, Receipt, NotebookPen, PhoneCall, type LucideIcon } from "lucide-react";
 import { useCareFeed, usePeopleMap } from "@/api/hooks";
 import type { Nudge, NudgeKind } from "../api/types";
 import type { Person } from "../lib/people";
@@ -18,6 +18,7 @@ const ICONS: Record<NudgeKind, LucideIcon> = {
   bill_due: Receipt,
   pickup_due: Pill,
   note_unack: NotebookPen,
+  checkin_missing: PhoneCall,
 };
 
 // Daylight Board domain tints. BP stays untinted on purpose — clinical
@@ -30,6 +31,7 @@ const CARD_TINT: Record<NudgeKind, string> = {
   bp_out_of_range: "",
   bp_stale: "",
   note_unack: "border-tint-note-border bg-tint-note",
+  checkin_missing: "border-tint-fete-border bg-tint-fete",
 };
 const ICON_TINT: Record<NudgeKind, string> = {
   meds_due: "bg-card/70 text-tint-med-ink",
@@ -39,6 +41,7 @@ const ICON_TINT: Record<NudgeKind, string> = {
   bp_out_of_range: "bg-muted text-muted-foreground",
   bp_stale: "bg-muted text-muted-foreground",
   note_unack: "bg-card/70 text-tint-note-ink",
+  checkin_missing: "bg-card/70 text-tint-fete-ink",
 };
 
 // Tab ids the parent/admin layouts understand. deep_link looks like "/?tab=meds".

@@ -32,6 +32,7 @@ export interface AppConfig {
   scan_enabled: boolean;
   push_enabled: boolean;
   vapid_public_key: string;
+  weather_enabled: boolean;
 }
 
 /** One bootstrap call so the UI can hide dead controls instead of rendering a
