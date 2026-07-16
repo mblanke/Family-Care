@@ -18,4 +18,5 @@ def app_config(_: User = Depends(current_user)):
         "scan_enabled": llm,
         "push_enabled": s.push_enabled,
         "vapid_public_key": s.vapid_public_key,
+        "weather_enabled": bool(s.weather_lat and s.weather_lon),
     }

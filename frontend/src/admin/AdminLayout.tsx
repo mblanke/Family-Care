@@ -14,6 +14,7 @@ import {
   Phone,
   NotebookPen,
   Receipt,
+  Images,
   PanelLeftClose,
   PanelLeftOpen,
   type LucideIcon,
@@ -35,6 +36,7 @@ import { cn } from "@/lib/utils";
 // Admin-only heavies load on demand — parents' devices never pay for them.
 const MonthView = lazy(() => import("./MonthView").then((m) => ({ default: m.MonthView })));
 const Accounts = lazy(() => import("./Accounts").then((m) => ({ default: m.Accounts })));
+const PhotosAdmin = lazy(() => import("./PhotosAdmin").then((m) => ({ default: m.PhotosAdmin })));
 
 function LazyFallback() {
   return (
@@ -56,7 +58,8 @@ type Tab =
   | "accounts"
   | "contacts"
   | "notes"
-  | "bills";
+  | "bills"
+  | "photos";
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "today", label: "Today", icon: Home },
@@ -68,6 +71,7 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "grocery", label: "Grocery", icon: ShoppingCart },
   { id: "birthdays", label: "Birthdays", icon: Cake },
   { id: "notes", label: "Notes", icon: NotebookPen },
+  { id: "photos", label: "Photos", icon: Images },
   { id: "contacts", label: "Contacts", icon: Phone },
   { id: "accounts", label: "Accounts", icon: Users },
 ];
@@ -147,6 +151,11 @@ export function AdminLayout() {
           {tab === "accounts" && (
             <Suspense fallback={<LazyFallback />}>
               <Accounts />
+            </Suspense>
+          )}
+          {tab === "photos" && (
+            <Suspense fallback={<LazyFallback />}>
+              <PhotosAdmin />
             </Suspense>
           )}
           {tab === "contacts" && <Contacts />}

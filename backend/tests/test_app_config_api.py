@@ -57,6 +57,7 @@ def test_config_reports_disabled_features_when_unconfigured(env, monkeypatch):
         "scan_enabled": False,
         "push_enabled": False,
         "vapid_public_key": "",
+        "weather_enabled": False,
     }
 
 

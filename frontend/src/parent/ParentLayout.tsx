@@ -12,6 +12,7 @@ import { Contacts } from "../screens/Contacts";
 import { Notes } from "../screens/Notes";
 import { usePrefersReducedMotion } from "@/lib/motion";
 import { useTabParam } from "@/lib/useTabParam";
+import { useIdleReturn } from "@/lib/useIdleReturn";
 import { cn } from "@/lib/utils";
 
 type Tab = "today" | "todo" | "grocery" | "meds" | "bp" | "contacts" | "notes";
@@ -30,6 +31,8 @@ const TAB_IDS = TABS.map((t) => t.id);
 export function ParentLayout() {
   const [tab, setTab] = useTabParam<Tab>(TAB_IDS, "today");
   const reduced = usePrefersReducedMotion();
+  // Kiosk behaviour: an untouched board drifts home so it's never "stuck" in a submenu.
+  useIdleReturn(() => setTab("today"), 5);
 
   return (
     <div className="flex h-full flex-col">
