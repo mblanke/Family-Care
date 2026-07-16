@@ -25,3 +25,5 @@ class OccurrenceOut(BaseModel):
     for_both: bool
     needs_ride: bool
     notes: str | None
+    driver_user_id: int | None = None
+    driver_name: str | None = None  # display name of whoever claimed the ride

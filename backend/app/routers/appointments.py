@@ -1,5 +1,6 @@
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import current_user, require_role
@@ -9,6 +10,10 @@ from app.services import appointments as svc
 
 router = APIRouter(prefix="/api/appointments", tags=["appointments"])
 _editor = require_role("admin", "family")
+
+
+class RideClaimIn(BaseModel):
+    claim: bool  # true = "I'll drive" (caller becomes driver), false = release
 
 
 @router.get("", response_model=list[OccurrenceOut])
@@ -35,3 +40,13 @@ def cancel(appt_id: int, db: Session = Depends(get_db), _: User = Depends(_edito
     if not svc.cancel(db, appt_id):
         raise HTTPException(404, "Appointment not found")
     return {"ok": True}
+
+
+@router.post("/{appt_id}/ride-claim")
+def ride_claim(appt_id: int, body: RideClaimIn,
+               db: Session = Depends(get_db), user: User = Depends(_editor)):
+    """Claim or release a ride. The parents then see "Ann is driving"."""
+    a = svc.set_driver(db, appt_id, driver_user_id=user.id if body.claim else None)
+    if a is None:
+        raise HTTPException(404, "Appointment not found")
+    return {"ok": True, "driver_user_id": a.driver_user_id}
