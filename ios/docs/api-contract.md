@@ -38,3 +38,10 @@ history `recorded_at`) are naive UTC — a web quirk mirrored, not fixed.
 | Accounts | `GET/POST /api/accounts`, `POST /api/accounts/{id}/deactivate`. No delete, password change, or reactivate. Dup username → 409 | admin only |
 | Contacts | `GET/POST /api/contacts`, `PUT/DELETE /api/contacts/{id}`. Roles: `doctor|paramedics|occupational_therapist|pharmacist|other`; `is_emergency` pins to top | write: admin+family |
 | Health | `GET /healthz` → `{status}` (no auth) |
+| Care log | `GET /api/people/{pid}/notes?kind=` → `[Note]`; `POST` same path `{body, kind, staff_name?, occurred_at?}`; `POST /api/notes/{id}/resolve {resolved}` (questions and discharge items only, else 422); `DELETE /api/notes/{id}` (author or admin). `kind`: `note|update|question|fall|discharge` (default `note`). `created_at`/`resolved_at` are naive UTC; `occurred_at` is local wall-clock as entered | any role |
+| Hospital stays | `GET /api/people/{pid}/stays` (newest first; `discharged_on: null` = in hospital now); `POST` same path (StayIn); `PUT /api/stays/{id}` (full replace; omit `discharged_on` to re-open) | write: admin+family |
+| Profile | `PUT /api/people/{pid}/profile {date_of_birth?, allergies?, conditions?, mobility_notes?}` — full replace, empty clears. The same fields now ride on every `Person` | write: admin+family |
+| Summary | `GET /api/people/{pid}/summary` → `{generated_at, person, current_stay, medications (active), medication_changes (30d), bp_readings (last 5), bp_target, falls (90d), open_questions, contacts (emergency + this person)}`. Facts only | any role |
+| Care feed | `GET /api/care/feed` → `{nudges:[{key, kind, title, body, priority, person_id}]}`; kinds include `in_hospital`, `questions_open`, `meds_due`, `ride_tomorrow`, `bp_out_of_range`, `bp_stale`, `pickup_due`, `bill_due`, `note_unack`, `checkin_missing` | any role |
+
+Contact roles are now `doctor|nurse|hospital_ward|social_worker|physiotherapist|occupational_therapist|pharmacist|paramedics|other`.

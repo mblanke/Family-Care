@@ -3,7 +3,7 @@ import SwiftUI
 struct BpLogView: View {
     @Environment(AppSession.self) private var session
     @Environment(BannerCenter.self) private var banners
-    @State private var people = PeopleStore()
+    @Environment(PeopleStore.self) private var people
     @State private var view: BpView?
     @State private var days = "30"       // 30 | 90 | 0 (all)
     @State private var showPulse = false
@@ -20,7 +20,7 @@ struct BpLogView: View {
                     .fhFont(.small, weight: .semibold)
                     .foregroundStyle(.secondary)
 
-                PersonPicker(people: people.people, selected: $people.selected)
+                PersonPicker(store: people)
 
                 entryCard
 
@@ -56,7 +56,7 @@ struct BpLogView: View {
             }
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(FH.canvas)
         .task { await people.load(); await load() }
         .onChange(of: people.selected?.id) { Task { await load() } }
         .task(id: days) { await load() }

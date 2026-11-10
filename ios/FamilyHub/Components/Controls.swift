@@ -39,7 +39,7 @@ struct SegControl: View {
                         .foregroundStyle(selection == option.value ? .white : FH.ink)
                         .frame(maxWidth: .infinity, minHeight: FH.minTouch)
                         .background(
-                            selection == option.value ? FH.brand : Color(.systemGray5),
+                            selection == option.value ? FH.brand : FH.secondary,
                             in: RoundedRectangle(cornerRadius: 12)
                         )
                 }
@@ -76,7 +76,7 @@ struct BigStepper: View {
             Image(systemName: icon)
                 .fhFont(.big, weight: .bold)
                 .frame(width: FH.minTouch, height: FH.minTouch)
-                .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 12))
+                .background(FH.secondary, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(a11y)
@@ -98,19 +98,60 @@ struct PersonBadge: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
-        .background(Color(.systemGray6), in: Capsule())
+        .background(FH.secondary, in: Capsule())
     }
 }
 
 /// Card container used across screens.
 struct Card<Content: View>: View {
+    var tint: FH.Tint = .plain
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            .background(tint.bg, in: RoundedRectangle(cornerRadius: FH.radius))
+            .overlay(RoundedRectangle(cornerRadius: FH.radius).strokeBorder(tint.border, lineWidth: 1))
+    }
+}
+
+/// Small pill used for filters and tags (≥44pt tall; text + optional icon, never color alone).
+struct Chip: View {
+    var title: String
+    var icon: String?
+    var selected: Bool = false
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon) }
+                Text(title)
+            }
+            .fhFont(.small, weight: selected ? .bold : .semibold)
+            .foregroundStyle(selected ? .white : FH.ink)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .background(selected ? FH.brand : FH.secondary, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+/// Shown when a screen could not load, with a retry. Replaces silent empty screens.
+struct LoadFailedCard: View {
+    var retry: () async -> Void
+
+    var body: some View {
+        Card(tint: .care) {
+            Label("Couldn't reach the server.", systemImage: "wifi.slash")
+                .fhFont(.base, weight: .semibold)
+            Button("Try again") { Task { await retry() } }
+                .fhFont(.base, weight: .semibold)
+                .frame(minHeight: 44)
+        }
     }
 }
 

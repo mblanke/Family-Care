@@ -5,6 +5,9 @@ struct TodoView: View {
     @State private var todos: [Todo] = []
     @State private var newText = ""
     @State private var pendingDelete: Todo?
+    @State private var editing: Todo?
+    @State private var editText = ""
+    @State private var loadFailed = false
 
     private var open: [Todo] { todos.filter { !$0.done } }
     private var done: [Todo] { todos.filter { $0.done } }
@@ -31,10 +34,14 @@ struct TodoView: View {
                     .disabled(newText.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
 
+                if loadFailed {
+                    LoadFailedCard { await load() }
+                }
+
                 ForEach(open) { todo in
                     row(todo)
                 }
-                if open.isEmpty {
+                if open.isEmpty && !loadFailed {
                     Card { Text("Nothing on the list.").fhFont(.base) }
                 }
 
@@ -47,9 +54,17 @@ struct TodoView: View {
             }
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(FH.canvas)
         .task { await load() }
         .refreshable { await load() }
+        .alert("Edit to-do", isPresented: Binding(
+            get: { editing != nil },
+            set: { if !$0 { editing = nil } }
+        )) {
+            TextField("To-do", text: $editText)
+            Button("Save") { if let todo = editing { Task { await rename(todo) } } }
+            Button("Cancel", role: .cancel) {}
+        }
         .confirmationDialog("Remove this item?", isPresented: Binding(
             get: { pendingDelete != nil },
             set: { if !$0 { pendingDelete = nil } }
@@ -71,7 +86,7 @@ struct TodoView: View {
                         .fhFont(.big, weight: .bold)
                         .foregroundStyle(todo.done ? FH.confirm : FH.ink)
                         .frame(width: FH.minTouch, height: FH.minTouch)
-                        .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 12))
+                        .background(FH.secondary, in: RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(todo.done ? "Mark \(todo.text) as not done" : "Check off \(todo.text)")
@@ -79,6 +94,10 @@ struct TodoView: View {
                 Text(todo.text)
                     .fhFont(.base)
                     .strikethrough(todo.done)
+                    .frame(maxWidth: .infinity, minHeight: FH.minTouch, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { editText = todo.text; editing = todo }
+                    .accessibilityHint("Tap to edit")
 
                 Spacer(minLength: 0)
 
@@ -97,8 +116,24 @@ struct TodoView: View {
     }
 
     private func load() async {
-        if let list: [Todo] = try? await APIClient.shared.get("/api/todos") {
-            todos = list
+        do {
+            todos = try await APIClient.shared.get("/api/todos")
+            loadFailed = false
+        } catch {
+            loadFailed = todos.isEmpty
+        }
+    }
+
+    private func rename(_ todo: Todo) async {
+        let text = editText.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, text != todo.text else { return }
+        struct TodoIn: Encodable { var text: String }
+        if let i = todos.firstIndex(where: { $0.id == todo.id }) { todos[i].text = text }
+        do {
+            let _: Todo = try await APIClient.shared.put("/api/todos/\(todo.id)", TodoIn(text: text))
+        } catch {
+            await load()   // put the screen back in step with the server
+            banners.error(error.localizedDescription)
         }
     }
 
@@ -118,11 +153,13 @@ struct TodoView: View {
 
     private func toggle(_ todo: Todo) async {
         struct DoneIn: Encodable { var done: Bool }
+        // Optimistic: move it now, put it back if the server says no.
+        if let i = todos.firstIndex(where: { $0.id == todo.id }) { todos[i].done = !todo.done }
         do {
             let _: Todo = try await APIClient.shared.post("/api/todos/\(todo.id)/done", DoneIn(done: !todo.done))
             if !todo.done { banners.confirm("Checked off ✓") }
-            await load()
         } catch {
+            await load()   // put the screen back in step with the server
             banners.error(error.localizedDescription)
         }
     }
@@ -130,7 +167,7 @@ struct TodoView: View {
     private func remove(_ todo: Todo) async {
         do {
             let _: OkOut = try await APIClient.shared.delete("/api/todos/\(todo.id)")
-            await load()
+            todos.removeAll { $0.id == todo.id }
         } catch {
             banners.error(error.localizedDescription)
         }

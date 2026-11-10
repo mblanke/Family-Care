@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from app import scheduler
-from app.routers import auth, people, appointments, todos, grocery, birthdays, today, accounts, medications, bp, bp_export, contacts, med_scan, notes, bills, med_pickups, med_admin, care, push, voice, app_config, checkin, photos, weather
+from app.routers import auth, people, appointments, todos, grocery, birthdays, today, accounts, medications, bp, bp_export, contacts, med_scan, notes, bills, med_pickups, med_admin, care, push, voice, app_config, checkin, photos, weather, hospital
 
 
 @asynccontextmanager
@@ -42,6 +42,7 @@ app.include_router(app_config.router)
 app.include_router(checkin.router)
 app.include_router(photos.router)
 app.include_router(weather.router)
+app.include_router(hospital.router)
 
 @app.get("/healthz")
 def healthz():

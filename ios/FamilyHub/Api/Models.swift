@@ -31,6 +31,141 @@ struct Person: Codable, Identifiable, Hashable {
     var name: String
     var slug: String
     var color: String
+    // Profile for the staff summary. Free text, shown verbatim.
+    var dateOfBirth: String?
+    var allergies: String?
+    var conditions: String?
+    var mobilityNotes: String?
+}
+
+struct ProfileIn: Codable {
+    var dateOfBirth: String?
+    var allergies: String?
+    var conditions: String?
+    var mobilityNotes: String?
+}
+
+// MARK: - Care log (notes with a kind), hospital stays, staff summary, care feed
+
+enum NoteKind: String, CaseIterable, Identifiable {
+    case update, question, fall, discharge, note
+    var id: String { rawValue }
+
+    /// Kinds offered when logging from the Care tab, in the order they are used at a bedside.
+    static let loggable: [NoteKind] = [.update, .question, .fall, .discharge]
+
+    var label: String {
+        switch self {
+        case .update: return "Update"
+        case .question: return "Question"
+        case .fall: return "Fall"
+        case .discharge: return "Discharge"
+        case .note: return "Note"
+        }
+    }
+
+    var plural: String {
+        switch self {
+        case .update: return "Updates"
+        case .question: return "Questions"
+        case .fall: return "Falls"
+        case .discharge: return "Discharge"
+        case .note: return "Notes"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .update: return "text.bubble.fill"
+        case .question: return "questionmark.circle.fill"
+        case .fall: return "figure.fall"
+        case .discharge: return "house.fill"
+        case .note: return "note.text"
+        }
+    }
+
+    var canResolve: Bool { self == .question || self == .discharge }
+}
+
+struct CareNote: Codable, Identifiable, Hashable {
+    var id: Int
+    var personId: Int
+    var authorUserId: Int
+    var authorName: String
+    var body: String
+    var createdAt: String       // naive UTC (server stamp)
+    var kind: String?           // absent on servers older than the care log
+    var staffName: String?
+    var occurredAt: String?     // local wall-clock, as entered
+    var resolvedAt: String?
+
+    var noteKind: NoteKind { NoteKind(rawValue: kind ?? "note") ?? .note }
+    var isResolved: Bool { resolvedAt != nil }
+}
+
+struct CareNoteIn: Codable {
+    var body: String
+    var kind: String
+    var staffName: String?
+    var occurredAt: String?
+}
+
+struct ResolveIn: Codable { var resolved: Bool }
+
+struct Stay: Codable, Identifiable, Hashable {
+    var id: Int
+    var personId: Int
+    var hospital: String
+    var ward: String?
+    var room: String?
+    var wardPhone: String?
+    var reason: String?
+    var admittedOn: String
+    var dischargedOn: String?
+
+    var isCurrent: Bool { dischargedOn == nil }
+
+    /// "General · 4 West · Room 12"
+    var whereLine: String {
+        [hospital, ward, room.map { "Room \($0)" }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+struct StayIn: Codable {
+    var hospital: String
+    var ward: String?
+    var room: String?
+    var wardPhone: String?
+    var reason: String?
+    var admittedOn: String
+    var dischargedOn: String?
+}
+
+struct Summary: Codable {
+    var generatedAt: String
+    var person: Person
+    var currentStay: Stay?
+    var medications: [Med]
+    var medicationChanges: [MedChange]
+    var bpReadings: [Reading]
+    var bpTarget: BpTarget?
+    var falls: [CareNote]
+    var openQuestions: [CareNote]
+    var contacts: [Contact]
+}
+
+struct Nudge: Codable, Identifiable, Hashable {
+    var key: String
+    var kind: String
+    var title: String
+    var body: String
+    var priority: Int
+    var personId: Int?
+    var id: String { key }
+}
+
+struct CareFeed: Codable {
+    var nudges: [Nudge]
 }
 
 struct Occurrence: Codable, Identifiable, Hashable {
@@ -191,7 +326,7 @@ struct BpIn: Codable {
 struct Contact: Codable, Identifiable {
     var id: Int
     var name: String
-    var role: String    // doctor | paramedics | occupational_therapist | pharmacist | other
+    var role: String    // see ContactRole
     var phone: String
     var address: String?
     var notes: String?
@@ -241,3 +376,23 @@ struct ScanResult: Codable {
 
 struct OkOut: Codable { var ok: Bool }
 struct RemovedOut: Codable { var removed: Int }
+
+/// Contact roles the server accepts (backend/app/models/contact.py CONTACT_ROLES).
+enum ContactRole {
+    static let all: [(value: String, icon: String, label: String)] = [
+        ("doctor", "🩺", "Doctor"),
+        ("nurse", "🧑‍⚕️", "Nurse"),
+        ("hospital_ward", "🏥", "Hospital ward"),
+        ("social_worker", "🤝", "Social worker"),
+        ("physiotherapist", "🦿", "Physiotherapist"),
+        ("occupational_therapist", "🧰", "Occupational therapist"),
+        ("pharmacist", "💊", "Pharmacist"),
+        ("paramedics", "🚑", "Paramedics"),
+        ("other", "📇", "Contact"),
+    ]
+
+    static func meta(_ role: String) -> (icon: String, label: String) {
+        let hit = all.first { $0.value == role } ?? all.last!
+        return (hit.icon, hit.label)
+    }
+}

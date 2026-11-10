@@ -58,7 +58,7 @@ struct ScheduleView: View {
             }
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(FH.canvas)
         .task { await load() }
         .refreshable { await load() }
         .sheet(isPresented: $showForm) {

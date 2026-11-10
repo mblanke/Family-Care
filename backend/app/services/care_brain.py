@@ -19,7 +19,7 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy.orm import Session
 
 from app.models.medication import SLOT_LABELS
-from app.services import appointments, bills, bp, checkin, med_admin, med_pickups, notes, people
+from app.services import appointments, bills, bp, checkin, hospital, med_admin, med_pickups, notes, people
 
 # ───────────────────────────── policy knobs ──────────────────────────────────
 # This block encodes how THIS family actually runs — the one place domain knowledge lives.
@@ -30,6 +30,8 @@ SLOT_READY_HOUR = {"morning": 9, "noon": 12, "evening": 18, "bedtime": 21}
 # Lower number = surfaced higher / pushed first. Ties break by the order produced below.
 PRIORITY = {
     "checkin_missing": 0,  # no sign of life on the board — the one nudge aimed at the kids
+    "in_hospital": 1,      # someone is admitted — keep it at the top of the board
+    "questions_open": 2,   # unanswered questions for hospital / care staff
     "meds_due": 1,
     "ride_tomorrow": 1,
     "bp_out_of_range": 2,
@@ -90,6 +92,37 @@ def evaluate(
             priority=_p("checkin_missing"),
             deep_link="/?tab=today",
         ))
+
+    # 0b. Hospital: who is admitted, and questions still to ask staff. Facts only.
+    names = {p.id: p.name for p in ppl}
+    for s in hospital.current_stays(db):
+        if s.person_id not in names:
+            continue
+        where = ", ".join(x for x in (s.hospital, s.ward, f"room {s.room}" if s.room else None) if x)
+        out.append(Nudge(
+            key=f"stay:{s.id}",
+            kind="in_hospital",
+            title=f"{names[s.person_id]} is in hospital",
+            body=f"{where} — day {hospital.days_in(s, today)}.",
+            priority=_p("in_hospital"),
+            person_id=s.person_id,
+            deep_link="/?tab=notes",
+        ))
+    for p in ppl:
+        open_q = notes.open_items(db, p.id, kind="question")
+        q = len(open_q)
+        if q:
+            out.append(Nudge(
+                # Keyed on the newest open question: the dispatcher pushes once when a question
+                # is added, not every day while one stays open.
+                key=f"questions:{p.id}:{max(x['id'] for x in open_q)}",
+                kind="questions_open",
+                title=f"{p.name}: {q} question{'s' if q != 1 else ''} to ask",
+                body=f"{q} unanswered question{'s' if q != 1 else ''} for {p.name}'s care staff.",
+                priority=_p("questions_open"),
+                person_id=p.id,
+                deep_link="/?tab=notes",
+            ))
 
     # 1. Pills still untaken past their time of day, per person/slot.
     for p in ppl:

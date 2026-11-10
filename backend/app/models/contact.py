@@ -2,7 +2,10 @@ from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 
-CONTACT_ROLES = ("doctor", "paramedics", "occupational_therapist", "pharmacist", "other")
+CONTACT_ROLES = (
+    "doctor", "paramedics", "occupational_therapist", "pharmacist",
+    "nurse", "social_worker", "physiotherapist", "hospital_ward", "other",
+)
 
 
 class Contact(Base):

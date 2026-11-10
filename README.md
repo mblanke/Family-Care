@@ -135,3 +135,22 @@ If "Keep photo with this entry" is used, images live in the `medphotos` Docker v
 docker run --rm -v family-hub_medphotos:/v -v "$PWD":/out alpine tar czf /out/medphotos-$(date +%F).tgz -C /v .
 ```
 (Note the volume name may be prefixed by the compose project name; adjust if needed.)
+
+## Care log, hospital stays and the staff summary
+
+Added for hospital admissions (native iOS app first; web screens to follow).
+
+- **Care log** — the existing per-person notes gain a `kind` (`note`, `update`, `question`, `fall`,
+  `discharge`), an optional `staff_name` and `occurred_at`. Questions and discharge items can be
+  checked off (`POST /api/notes/{id}/resolve`).
+- **Hospital stays** — `GET/POST /api/people/{pid}/stays`, `PUT /api/stays/{id}`. A stay with no
+  discharge date means the person is in hospital now; the care feed shows it, plus a count of
+  unanswered questions.
+- **Profile** — date of birth, allergies, conditions, mobility notes on each person
+  (`PUT /api/people/{pid}/profile`).
+- **Summary** — `GET /api/people/{pid}/summary` gathers profile, current stay, active medications,
+  30 days of medication changes, the last five BP readings, 90 days of falls, open questions and
+  the relevant contacts into one page to show staff.
+
+Same clinical boundary as the rest of the app: it records and displays what was entered and never
+computes, suggests or interprets. Migration `c9d0e1f2a3b4` is additive.

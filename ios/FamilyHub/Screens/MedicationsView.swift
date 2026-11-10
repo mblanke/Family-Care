@@ -3,7 +3,7 @@ import SwiftUI
 struct MedicationsView: View {
     @Environment(AppSession.self) private var session
     @Environment(BannerCenter.self) private var banners
-    @State private var people = PeopleStore()
+    @Environment(PeopleStore.self) private var people
     @State private var regimen: Regimen?
     @State private var activeSheet: MedSheet?
 
@@ -32,7 +32,7 @@ struct MedicationsView: View {
                     .fhFont(.small, weight: .semibold)
                     .foregroundStyle(.secondary)
 
-                PersonPicker(people: people.people, selected: $people.selected)
+                PersonPicker(store: people)
 
                 if let regimen {
                     ForEach(Self.slots, id: \.0) { slot, label in
@@ -78,7 +78,7 @@ struct MedicationsView: View {
             }
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(FH.canvas)
         .task { await people.load(); await load() }
         .onChange(of: people.selected?.id) { Task { await load() } }
         .refreshable { await load() }

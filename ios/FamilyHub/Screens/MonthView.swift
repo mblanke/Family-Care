@@ -58,7 +58,7 @@ struct MonthView: View {
             }
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(FH.canvas)
         .task(id: Format.isoDate(monthAnchor)) { await load() }
         .refreshable { await load() }
     }
@@ -68,7 +68,7 @@ struct MonthView: View {
             Image(systemName: icon)
                 .fhFont(.base, weight: .bold)
                 .frame(width: FH.minTouch, height: FH.minTouch)
-                .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 12))
+                .background(FH.secondary, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(a11y)
@@ -93,7 +93,7 @@ struct MonthView: View {
         }
         .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
         .padding(4)
-        .background(day == nil ? Color.clear : Color(.secondarySystemGroupedBackground),
+        .background(day == nil ? Color.clear : FH.paper,
                     in: RoundedRectangle(cornerRadius: 8))
     }
 

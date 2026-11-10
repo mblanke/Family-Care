@@ -11,10 +11,13 @@ final class BannerCenter {
     }
 
     var current: Banner?
+    /// Bumped on every banner so the shell can play a matching haptic.
+    private(set) var confirmCount = 0
+    private(set) var errorCount = 0
     private var hideTask: Task<Void, Never>?
 
-    func confirm(_ text: String) { show(Banner(text: text, isError: false), seconds: 6) }
-    func error(_ text: String) { show(Banner(text: text, isError: true), seconds: 8) }
+    func confirm(_ text: String) { confirmCount += 1; show(Banner(text: text, isError: false), seconds: 4) }
+    func error(_ text: String) { errorCount += 1; show(Banner(text: text, isError: true), seconds: 8) }
 
     private func show(_ banner: Banner, seconds: Double) {
         hideTask?.cancel()

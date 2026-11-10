@@ -1,50 +1,87 @@
 import SwiftUI
 
-/// One tab entry; visibility mirrors ParentLayout.tsx / AdminLayout.tsx.
-enum Screen: String, CaseIterable, Identifiable {
-    case today, schedule, month, todo, grocery, birthdays, medications, bp, accounts, contacts
+/// Every destination in the app. iPhone shows five tabs (the rest live under More);
+/// iPad shows them all in a sidebar.
+enum Screen: String, CaseIterable, Identifiable, Hashable {
+    case today, care, medications, lists, more
+    case summary, schedule, month, bp, contacts, birthdays, accounts
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .today: return "Today"
+        case .care: return "Care"
+        case .medications: return "Meds"
+        case .lists: return "Lists"
+        case .more: return "More"
+        case .summary: return "Summary for staff"
         case .schedule: return "Schedule"
         case .month: return "Month"
-        case .todo: return "To-do"
-        case .grocery: return "Grocery"
-        case .birthdays: return "Birthdays"
-        case .medications: return "Medications"
         case .bp: return "Blood Pressure"
-        case .accounts: return "Accounts"
         case .contacts: return "Contacts"
+        case .birthdays: return "Birthdays"
+        case .accounts: return "Accounts"
         }
     }
 
     var icon: String {
         switch self {
         case .today: return "sun.max.fill"
+        case .care: return "cross.case.fill"
+        case .medications: return "pills.fill"
+        case .lists: return "checklist"
+        case .more: return "ellipsis.circle.fill"
+        case .summary: return "doc.text.fill"
         case .schedule: return "calendar"
         case .month: return "calendar.badge.clock"
-        case .todo: return "checklist"
-        case .grocery: return "cart.fill"
-        case .birthdays: return "gift.fill"
-        case .medications: return "pills.fill"
         case .bp: return "heart.fill"
-        case .accounts: return "person.2.fill"
         case .contacts: return "phone.fill"
+        case .birthdays: return "gift.fill"
+        case .accounts: return "person.2.fill"
         }
     }
 
+    /// The five iPhone tabs. Parents get a simpler set with no More menu.
     static func tabs(for role: Role) -> [Screen] {
         switch role {
-        case .parent:
-            // Today-first, six tabs, no Schedule/Month/Birthdays/Accounts.
-            return [.today, .todo, .grocery, .medications, .bp, .contacts]
-        case .family:
-            return [.today, .schedule, .todo, .grocery, .birthdays, .medications, .bp, .contacts]
-        case .admin:
-            return [.today, .schedule, .month, .todo, .grocery, .birthdays, .medications, .bp, .accounts, .contacts]
+        case .parent: return [.today, .medications, .lists, .bp, .contacts]
+        case .family, .admin: return [.today, .care, .medications, .lists, .more]
+        }
+    }
+
+    /// What sits under More on iPhone.
+    static func moreItems(for role: Role) -> [Screen] {
+        switch role {
+        case .parent: return []
+        case .family: return [.summary, .schedule, .bp, .contacts, .birthdays]
+        case .admin: return [.summary, .schedule, .month, .bp, .contacts, .birthdays, .accounts]
+        }
+    }
+
+    /// iPad sidebar: every destination, same grouping order.
+    static func sidebar(for role: Role) -> [Screen] {
+        tabs(for: role).filter { $0 != .more } + moreItems(for: role)
+    }
+}
+
+/// App-wide navigation state, so Today's cards and quick-add buttons can jump to a screen.
+@Observable
+@MainActor
+final class Navigator {
+    var selection: Screen = .today
+    var morePath: [Screen] = []
+    var isCompact = true
+    /// Set to ask the Care screen to open its "add" sheet with this kind preselected.
+    var careComposer: NoteKind?
+
+    func go(_ screen: Screen, role: Role) {
+        if !isCompact || Screen.tabs(for: role).contains(screen) {
+            selection = screen
+            morePath = []
+        } else if Screen.moreItems(for: role).contains(screen) {
+            selection = .more
+            morePath = [screen]
         }
     }
 }
@@ -53,9 +90,8 @@ struct AppShellView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var banners = BannerCenter()
-    @State private var selection: Screen = .today
-
-    private var tabs: [Screen] { Screen.tabs(for: session.role) }
+    @State private var nav = Navigator()
+    @State private var people = PeopleStore()
 
     var body: some View {
         Group {
@@ -67,16 +103,31 @@ struct AppShellView: View {
         }
         .bannerOverlay()
         .environment(banners)
-        .onAppear { debugSelectTab() }
+        .environment(nav)
+        .environment(people)
+        .task { await people.load() }
+        .onAppear {
+            nav.isCompact = sizeClass != .regular
+            debugSelectTab()
+        }
+        .onChange(of: sizeClass) {
+            nav.isCompact = sizeClass != .regular
+            // Keep the current screen reachable when the layout flips (iPad multitasking).
+            let current = nav.morePath.last ?? nav.selection
+            if current != .more { nav.go(current, role: session.role) }
+        }
+        .sensoryFeedback(.success, trigger: banners.confirmCount)
+        .sensoryFeedback(.error, trigger: banners.errorCount)
     }
 
     /// Debug-build hook: FH_AUTO_TAB jumps straight to a screen so simulator
-    /// test runs can screenshot each tab. Not compiled into release.
+    /// test runs can screenshot each one. Not compiled into release.
     private func debugSelectTab() {
         #if DEBUG
-        if let raw = ProcessInfo.processInfo.environment["FH_AUTO_TAB"],
-           let screen = Screen(rawValue: raw), tabs.contains(screen) {
-            selection = screen
+        if let raw = ProcessInfo.processInfo.environment["FH_AUTO_TAB"] {
+            // Old names from before To-do and Grocery merged into Lists.
+            let name = (raw == "todo" || raw == "grocery") ? "lists" : raw
+            if let screen = Screen(rawValue: name) { nav.go(screen, role: session.role) }
         }
         #endif
     }
@@ -86,7 +137,8 @@ struct AppShellView: View {
     // iPad: sidebar navigation.
     private var splitLayout: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            List(tabs, selection: Binding(get: { Optional(selection) }, set: { selection = $0 ?? .today })) { screen in
+            List(Screen.sidebar(for: session.role),
+                 selection: Binding(get: { Optional(nav.selection) }, set: { nav.selection = $0 ?? .today })) { screen in
                 Label(screen.title, systemImage: screen.icon)
                     .fhFont(.base, weight: .semibold)
                     .frame(minHeight: FH.minTouch - 16)
@@ -96,21 +148,37 @@ struct AppShellView: View {
             .toolbar { headerToolbar }
         } detail: {
             NavigationStack {
-                screenView(selection)
-                    .navigationTitle(selection.title)
+                screenView(nav.selection == .more ? .today : nav.selection)
+                    .navigationTitle(nav.selection.title)
                     .navigationBarTitleDisplayMode(.inline)
             }
         }
     }
 
-    // iPhone: tabs (system More handles overflow for admin/family).
+    // iPhone: five tabs.
     private var tabLayout: some View {
-        TabView(selection: $selection) {
-            ForEach(tabs) { screen in
-                NavigationStack {
-                    screenView(screen)
-                        .navigationTitle(screen == .today ? session.appDisplayName : screen.title)
-                        .toolbar { headerToolbar }
+        @Bindable var nav = nav
+        return TabView(selection: $nav.selection) {
+            ForEach(Screen.tabs(for: session.role)) { screen in
+                Group {
+                    if screen == .more {
+                        NavigationStack(path: $nav.morePath) {
+                            MoreView()
+                                .navigationTitle("More")
+                                .toolbar { headerToolbar }
+                                .navigationDestination(for: Screen.self) { destination in
+                                    screenView(destination)
+                                        .navigationTitle(destination.title)
+                                        .navigationBarTitleDisplayMode(.inline)
+                                }
+                        }
+                    } else {
+                        NavigationStack {
+                            screenView(screen)
+                                .navigationTitle(screen == .today ? session.appDisplayName : screen.title)
+                                .toolbar { headerToolbar }
+                        }
+                    }
                 }
                 .tabItem { Label(screen.title, systemImage: screen.icon) }
                 .tag(screen)
@@ -142,15 +210,69 @@ struct AppShellView: View {
     private func screenView(_ screen: Screen) -> some View {
         switch screen {
         case .today: TodayView()
+        case .care: CareLogView()
+        case .medications: MedicationsView()
+        case .lists: ListsView()
+        case .more: MoreView()
+        case .summary: SummaryView()
         case .schedule: ScheduleView()
         case .month: MonthView()
-        case .todo: TodoView()
-        case .grocery: GroceryView()
-        case .birthdays: BirthdaysView()
-        case .medications: MedicationsView()
         case .bp: BpLogView()
-        case .accounts: AccountsView()
         case .contacts: ContactsView()
+        case .birthdays: BirthdaysView()
+        case .accounts: AccountsView()
         }
+    }
+}
+
+/// To-do and Grocery under one tab.
+struct ListsView: View {
+    @AppStorage("fh.listsTab") private var tab = "todo"
+
+    var body: some View {
+        VStack(spacing: 0) {
+            SegControl(options: [("todo", "To-do"), ("grocery", "Grocery")], selection: $tab)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(FH.canvas)
+            if tab == "grocery" {
+                GroceryView()
+            } else {
+                TodoView()
+            }
+        }
+        .background(FH.canvas)
+    }
+}
+
+/// Everything that is not one of the four main tabs.
+struct MoreView: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                ForEach(Screen.moreItems(for: session.role)) { screen in
+                    NavigationLink(value: screen) {
+                        HStack(spacing: 14) {
+                            Image(systemName: screen.icon)
+                                .fhFont(.big)
+                                .foregroundStyle(FH.brand)
+                                .frame(width: 44)
+                            Text(screen.title).fhFont(.base, weight: .semibold).foregroundStyle(FH.ink)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").foregroundStyle(FH.mutedInk)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(maxWidth: .infinity, minHeight: FH.minTouch + 8)
+                        .background(FH.paper, in: RoundedRectangle(cornerRadius: FH.radius))
+                        .overlay(RoundedRectangle(cornerRadius: FH.radius).strokeBorder(FH.border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(16)
+        }
+        .background(FH.canvas)
     }
 }

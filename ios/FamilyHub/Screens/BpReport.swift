@@ -11,15 +11,14 @@ enum BpReport {
         renderer.proposedSize = ProposedViewSize(width: 612, height: nil)
 
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("BP-\(person.name)-readings.pdf")
+            .appendingPathComponent("BP-\(Format.fileSafe(person.name))-readings.pdf")
         var succeeded = false
         renderer.render { size, draw in
             var box = CGRect(origin: .zero, size: CGSize(width: 612, height: max(size.height, 792)))
             guard let pdf = CGContext(url as CFURL, mediaBox: &box, nil) else { return }
             pdf.beginPDFPage(nil)
-            // Flip: ImageRenderer draws in a top-left origin space.
-            pdf.translateBy(x: 0, y: box.height)
-            pdf.scaleBy(x: 1, y: -1)
+            // ImageRenderer already draws upright in PDF space (origin bottom-left); flipping
+            // here produced an upside-down page. Only shift short content to the top.
             pdf.translateBy(x: 0, y: box.height - size.height)
             draw(pdf)
             pdf.endPDFPage()

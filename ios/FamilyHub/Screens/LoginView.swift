@@ -72,7 +72,7 @@ struct LoginView: View {
             .frame(maxWidth: 480)
             .frame(maxWidth: .infinity)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(FH.canvas)
         .task { await debugAutoLogin() }
     }
 

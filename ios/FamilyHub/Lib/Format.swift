@@ -35,6 +35,51 @@ enum Format {
         iso.contains("T") ? "\(shortDay(iso)), \(time(iso))" : shortDay(iso)
     }
 
+    /// Server stamps (`created_at`, `recorded_at`) are naive UTC. For the care log the time of
+    /// day matters at the bedside, so convert to the phone's wall clock: naive ISO in, naive ISO out.
+    static func utcToLocal(_ iso: String, timeZone: TimeZone = .current) -> String {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = TimeZone(identifier: "UTC")
+        parser.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        guard let date = parser.date(from: String(iso.prefix(19))) else { return iso }
+        parser.timeZone = timeZone
+        return parser.string(from: date)
+    }
+
+    /// Day count for a hospital stay: the admission day is day 1. Nil if the date is unreadable.
+    static func dayNumber(since isoDay: String, today: Date = Date()) -> Int? {
+        guard let start = dateComponents(isoDay) else { return nil }
+        let cal = Calendar.current
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: start), to: cal.startOfDay(for: today)).day ?? 0
+        return max(days + 1, 1)
+    }
+
+    /// "1940-02-03" → "February 3, 1940 (age 86)". Plain calendar arithmetic, nothing clinical.
+    static func birthDate(_ isoDay: String, today: Date = Date()) -> String {
+        guard let date = dateComponents(isoDay) else { return isoDay }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMMM d, yyyy"
+        let cal = Calendar.current
+        let age = cal.dateComponents([.year], from: cal.startOfDay(for: date), to: cal.startOfDay(for: today)).year ?? 0
+        return "\(formatter.string(from: date)) (age \(age))"
+    }
+
+    /// "yyyy-MM-dd" → Date at local noon, for seeding a DatePicker.
+    static func date(fromDay isoDay: String) -> Date? { dateComponents(isoDay) }
+
+    /// A person's name made safe for a file name (letters, digits, dash only).
+    static func fileSafe(_ name: String) -> String {
+        let cleaned = name.map { $0.isLetter || $0.isNumber ? $0 : "-" }
+        let s = String(cleaned).split(separator: "-").joined(separator: "-")
+        return s.isEmpty ? "person" : s
+    }
+
+    /// Digits (and a leading +) for a tel: link.
+    static func dialable(_ phone: String) -> String {
+        phone.filter { $0.isNumber || $0 == "+" }
+    }
+
     /// Builds a Date purely for *formatting* the calendar day named in the string.
     /// The components are interpreted in the current calendar, matching the web's
     /// `new Date(iso)` render-verbatim behavior for date-only strings.

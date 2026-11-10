@@ -5,19 +5,21 @@ import XCTest
 /// Leaves the server state exactly as it found it.
 final class TodoFlowUITests: XCTestCase {
     func testAddCheckDeleteTodo() throws {
+        // Credentials come from the environment, never from the repo:
+        //   TEST_RUNNER_FH_AUTO_USER=… TEST_RUNNER_FH_AUTO_PASS=… xcodebuild test …
+        let env = ProcessInfo.processInfo.environment
+        guard let user = env["FH_AUTO_USER"], let pass = env["FH_AUTO_PASS"] else {
+            throw XCTSkip("Set TEST_RUNNER_FH_AUTO_USER / TEST_RUNNER_FH_AUTO_PASS to run the live to-do flow")
+        }
         let app = XCUIApplication()
-        app.launchEnvironment = [
-            "FH_AUTO_USER": "admin",
-            "FH_AUTO_PASS": "powers4w",
-            "FH_AUTO_TAB": "todo",
-        ]
+        app.launchEnvironment = ["FH_AUTO_USER": user, "FH_AUTO_PASS": pass, "FH_AUTO_TAB": "lists"]
         app.launch()
 
-        // Reach the To-do screen (auto-tab needs an existing session; fall back to tapping).
+        // Reach the To-do list (auto-tab needs an existing session; fall back to tapping).
         let addField = app.textFields["Add something…"]
         if !addField.waitForExistence(timeout: 15) {
-            app.tabBars.buttons["To-do"].tap()
-            XCTAssertTrue(addField.waitForExistence(timeout: 10), "To-do screen did not appear")
+            app.tabBars.buttons["Lists"].tap()
+            XCTAssertTrue(addField.waitForExistence(timeout: 10), "To-do list did not appear")
         }
 
         let itemText = "Simulator test item"

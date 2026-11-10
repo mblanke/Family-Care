@@ -1,8 +1,9 @@
 # FamilyHub — native iOS app (iPhone + iPad)
 
-Native SwiftUI client for family-hub, full feature parity with the web app.
+Native SwiftUI client for family-hub. The care log, hospital stays and staff summary exist only
+here so far; bills, pillbox check-off, pickups, check-in, photos and weather exist only on the web.
 Talks to the same FastAPI backend over Tailscale (`https://atlas.tail8d54ec.ts.net`),
-using the same session-cookie login. No backend changes required.
+using the same session-cookie login. Light appearance only.
 
 ## Layout
 
@@ -10,12 +11,19 @@ using the same session-cookie login. No backend changes required.
   project with `xcodegen generate` after adding/removing files
 - `FamilyHub/Api` — `APIClient` (cookie session, 401 → keychain re-login, no-trailing-slash
   and HTML-fallthrough guards), Codable models, keychain wrapper
-- `FamilyHub/App` — app entry, session state, role-based shell (parent: 6 tabs, Today-first;
-  admin/family: full nav; iPad uses a sidebar)
+- `FamilyHub/App` — app entry, session state, role-based shell. iPhone: five tabs (Today, Care,
+  Meds, Lists, More; parents get Today, Meds, Lists, Blood Pressure, Contacts). iPad: sidebar with
+  every screen. `Navigator` lets Today's cards jump to a screen; `PeopleStore` holds the Dad/Mom
+  choice for all screens and remembers it
 - `FamilyHub/Screens` — one view per screen, mirroring the web behavior
 - `FamilyHub/Lib` — design tokens (`Theme.swift`) and verbatim datetime formatting
   (`Format.swift` — API datetimes are naive strings, never re-zoned)
-- `FamilyHubTests` / `FamilyHubUITests` — decoding/format units + a live to-do flow UI test
+- `FamilyHub/Screens/CareLogView.swift`, `SummaryView.swift` — care log (updates, questions, falls,
+  discharge items, hospital stays) and the one-page summary for staff with PDF export
+- `FamilyHubTests` / `FamilyHubUITests` — unit tests, plus two UI flows that are skipped unless
+  credentials are passed in the environment (never committed): the to-do flow
+  (`TEST_RUNNER_FH_AUTO_USER`/`_PASS`) and the care flow, which only runs against a throwaway local
+  server (`TEST_RUNNER_FH_TEST_SERVER`)
 - `docs/api-contract.md` — the audited REST contract this app consumes
 
 ## Build & test (works on Intel Macs, Xcode 16.4)

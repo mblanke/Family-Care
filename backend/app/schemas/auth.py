@@ -1,3 +1,4 @@
+from datetime import date
 from pydantic import BaseModel, ConfigDict
 
 class LoginIn(BaseModel):
@@ -21,4 +22,8 @@ class PersonOut(BaseModel):
     name: str
     slug: str
     color: str
+    date_of_birth: date | None = None
+    allergies: str | None = None
+    conditions: str | None = None
+    mobility_notes: str | None = None
     model_config = ConfigDict(from_attributes=True)

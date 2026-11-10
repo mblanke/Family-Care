@@ -50,7 +50,7 @@ struct ScanReviewView: View {
                     Label("Choose photo", systemImage: "photo")
                         .fhFont(.base, weight: .semibold)
                         .frame(maxWidth: .infinity, minHeight: FH.minTouch)
-                        .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 14))
+                        .background(FH.secondary, in: RoundedRectangle(cornerRadius: 14))
                 }
             }
 
@@ -115,7 +115,7 @@ struct ScanReviewView: View {
         }
         .fhFont(.base)
         .padding(12)
-        .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 12))
+        .background(FH.secondary, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func scan(_ image: UIImage) async {

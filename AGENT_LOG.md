@@ -2,6 +2,35 @@
 
 Handoff notes between machines (Windows, Mac, Atlas). Newest entry first. No secrets.
 
+## 2026-11-09 (later) — Mac (guapo) — Build B written, not deployed, not uploaded
+
+**Done** (Kanzo `family-hub#102`)
+- Backend: care log on `notes` (`kind`, `staff_name`, `occurred_at`, `resolved_at`, `POST /api/notes/{id}/resolve`),
+  `hospital_stays` (+ one open stay per person), person profile, `GET /api/people/{pid}/summary`, new contact roles,
+  `in_hospital` / `questions_open` care-feed items, migration `c9d0e1f2a3b4`.
+- iOS 1.1: five tabs (Today, Care, Meds, Lists, More), Today dashboard, Care log, Summary for staff + PDF,
+  contact edit, optimistic lists with in-place edit, web palette (light only), Dad/Mom choice shared and remembered.
+- Fixed in passing: BP PDF was rendered upside down; hard-coded admin password removed from `TodoFlowUITests`
+  (still in git history: rotate it, `family-hub#101`).
+- Tests: `scripts/dod.sh` green (frontend 68, backend 216), mcpserver 18, iOS unit 26, iOS UI 4 against a local
+  server (sqlite + seed on :8099). Independent verifier pass done; its findings fixed except those listed below.
+
+**Not done / not verified**
+- Not deployed to Atlas. The 1.1 app needs the new endpoints, so deploy before uploading 1.1.
+- Migration exercised on SQLite only, not PostgreSQL 16.
+- Nothing uploaded to TestFlight (still blocked on Xcode sign-in). No real-device run.
+- Swipe actions on lists were not built (tap a row to edit instead). Long summaries export as one tall PDF page.
+- Parent accounts can still post notes / check off questions through the API (pre-existing "any role" rule for notes).
+
+**Next**
+1. Xcode sign-in -> decide: upload 1.0-compatible build first, or deploy backend then upload 1.1 directly.
+2. Deploy: `atlas-deploy-stack` to `/opt/stacks/family-hub` from this branch (take a DB backup first).
+3. Build C (`family-hub#104`), Build D incl. Dexcom glucose via Apple Health (`family-hub#105`).
+
+**Local test server recipe**: create tables with `Base.metadata.create_all`, run `app.seed.seed`, start uvicorn on
+127.0.0.1:8099 with `DATABASE_URL=sqlite:///…` and `CARE_TICK_MINUTES=0`; point the simulator at it with
+`xcrun simctl spawn booted defaults write com.blanke.homeboard fh.serverURL http://localhost:8099`.
+
 ## 2026-11-09 — Mac (guapo) — branch `claude/testflight-update-features-d7150d`
 
 **Why:** TestFlight build expired (90 days). Dad is in hospital; hospital features wanted next.
@@ -32,5 +61,4 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
   The Dockerfile is unaffected (it installs before copying the source).
 - The app's Today title shows the server's `APP_DISPLAY_NAME` ("Home Board" by default); change it in the
   server `.env` on Atlas to match "FamilyHub".
-- iOS 26+ floating tab bar overlaps the bottom of long screens (seen on Medications); fix in Build B.
 - Nothing pushed.

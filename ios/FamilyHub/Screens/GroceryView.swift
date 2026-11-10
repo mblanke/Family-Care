@@ -7,6 +7,9 @@ struct GroceryView: View {
     @State private var newName = ""
     @State private var newStore = "either"     // item store vocab: costco | grocery | either
     @State private var confirmClear = false
+    @State private var editing: GroceryItem?
+    @State private var editText = ""
+    @State private var loadFailed = false
 
     private static let storeLabels = ["costco": "Costco", "grocery": "Grocery", "either": "Either"]
 
@@ -76,12 +79,21 @@ struct GroceryView: View {
             }
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(FH.canvas)
         .task(id: filter) { await load() }
         .refreshable { await load() }
         .confirmationDialog("Clear all checked items?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear checked", role: .destructive) { Task { await clearChecked() } }
             Button("Keep them", role: .cancel) {}
+        }
+        .alert("Edit item", isPresented: Binding(
+            get: { editing != nil },
+            set: { if !$0 { editing = nil } }
+        )) {
+            TextField("Item", text: $editText)
+            Button("Save") { if let item = editing { Task { await rename(item) } } }
+            Button("Remove from list", role: .destructive) { if let item = editing { Task { await removeOne(item) } } }
+            Button("Cancel", role: .cancel) {}
         }
     }
 
@@ -95,7 +107,7 @@ struct GroceryView: View {
                         .fhFont(.big, weight: .bold)
                         .foregroundStyle(item.checked ? FH.confirm : FH.ink)
                         .frame(width: FH.minTouch, height: FH.minTouch)
-                        .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 12))
+                        .background(FH.secondary, in: RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.checked ? "Uncheck \(item.name)" : "Check \(item.name)")
@@ -104,6 +116,10 @@ struct GroceryView: View {
                     Text(item.name)
                         .fhFont(.base)
                         .strikethrough(item.checked)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { editText = item.name; editing = item }
+                        .accessibilityHint("Tap to rename or remove")
                     if filter != "all" || item.store == "either" {
                         Text(Self.storeLabels[item.store] ?? item.store)
                             .fhFont(.small)
@@ -135,7 +151,7 @@ struct GroceryView: View {
             Image(systemName: icon)
                 .fhFont(.base, weight: .bold)
                 .frame(width: FH.minTouch, height: FH.minTouch)
-                .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: 12))
+                .background(FH.secondary, in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(a11y)
@@ -144,8 +160,35 @@ struct GroceryView: View {
     private func load() async {
         var query: [URLQueryItem] = []
         if filter != "all" { query.append(URLQueryItem(name: "store", value: filter)) }
-        if let list: [GroceryItem] = try? await APIClient.shared.get("/api/grocery", query: query) {
-            items = list
+        do {
+            items = try await APIClient.shared.get("/api/grocery", query: query)
+            loadFailed = false
+        } catch {
+            loadFailed = items.isEmpty
+            if loadFailed { banners.error("Couldn't reach the server.") }
+        }
+    }
+
+    private func rename(_ item: GroceryItem) async {
+        let name = editText.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, name != item.name else { return }
+        struct NameIn: Encodable { var name: String }
+        if let i = items.firstIndex(where: { $0.id == item.id }) { items[i].name = name }
+        do {
+            let _: GroceryItem = try await APIClient.shared.put("/api/grocery/\(item.id)", NameIn(name: name))
+        } catch {
+            await load()   // put the screen back in step with the server
+            banners.error(error.localizedDescription)
+        }
+    }
+
+    private func removeOne(_ item: GroceryItem) async {
+        items.removeAll { $0.id == item.id }
+        do {
+            let _: OkOut = try await APIClient.shared.delete("/api/grocery/\(item.id)")
+        } catch {
+            await load()   // put the screen back in step with the server
+            banners.error(error.localizedDescription)
         }
     }
 
@@ -165,20 +208,22 @@ struct GroceryView: View {
 
     private func check(_ item: GroceryItem) async {
         struct CheckIn: Encodable { var checked: Bool }
+        if let i = items.firstIndex(where: { $0.id == item.id }) { items[i].checked = !item.checked }
         do {
             let _: GroceryItem = try await APIClient.shared.post("/api/grocery/\(item.id)/check", CheckIn(checked: !item.checked))
-            await load()
         } catch {
+            await load()   // put the screen back in step with the server
             banners.error(error.localizedDescription)
         }
     }
 
     private func setQty(_ item: GroceryItem, _ qty: Int) async {
         struct QtyIn: Encodable { var qty: Int }
+        if let i = items.firstIndex(where: { $0.id == item.id }) { items[i].qty = max(1, qty) }
         do {
             let _: GroceryItem = try await APIClient.shared.post("/api/grocery/\(item.id)/qty", QtyIn(qty: max(1, qty)))
-            await load()
         } catch {
+            await load()   // put the screen back in step with the server
             banners.error(error.localizedDescription)
         }
     }

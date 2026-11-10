@@ -4,16 +4,11 @@ struct ContactsView: View {
     @Environment(AppSession.self) private var session
     @Environment(BannerCenter.self) private var banners
     @State private var contacts: [Contact] = []
+    @Environment(PeopleStore.self) private var people
     @State private var showAdd = false
+    @State private var editing: Contact?
     @State private var pendingDelete: Contact?
-
-    private static let roleLabels: [String: (icon: String, label: String)] = [
-        "doctor": ("🩺", "Doctor"),
-        "paramedics": ("🚑", "Paramedics"),
-        "occupational_therapist": ("🧑‍⚕️", "Occupational therapist"),
-        "pharmacist": ("💊", "Pharmacist"),
-        "other": ("📇", "Contact"),
-    ]
+    @State private var loadFailed = false
 
     private var emergency: [Contact] { contacts.filter(\.isEmergency) }
     private var regular: [Contact] { contacts.filter { !$0.isEmergency } }
@@ -26,7 +21,9 @@ struct ContactsView: View {
                     ForEach(emergency) { card($0) }
                 }
                 ForEach(regular) { card($0) }
-                if contacts.isEmpty {
+                if loadFailed {
+                    LoadFailedCard { await load() }
+                } else if contacts.isEmpty {
                     Card { Text("No contacts yet.").fhFont(.base) }
                 }
 
@@ -36,11 +33,14 @@ struct ContactsView: View {
             }
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(FH.canvas)
         .task { await load() }
         .refreshable { await load() }
         .sheet(isPresented: $showAdd) {
-            ContactFormSheet { await load() }
+            ContactFormSheet(existing: nil, people: people.people) { await load() }
+        }
+        .sheet(item: $editing) { contact in
+            ContactFormSheet(existing: contact, people: people.people) { await load() }
         }
         .confirmationDialog("Remove this contact?", isPresented: Binding(
             get: { pendingDelete != nil },
@@ -54,18 +54,30 @@ struct ContactsView: View {
     }
 
     private func card(_ contact: Contact) -> some View {
-        let meta = Self.roleLabels[contact.role] ?? Self.roleLabels["other"]!
+        let meta = ContactRole.meta(contact.role)
+        let who = people.name(contact.personId)
         return Card {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(contact.name).fhFont(.base, weight: .bold)
-                    Text("\(meta.icon) \(meta.label)").fhFont(.small).foregroundStyle(.secondary)
+                    Text("\(meta.icon) \(meta.label)" + (who.isEmpty ? "" : " · for \(who)"))
+                        .fhFont(.small).foregroundStyle(.secondary)
                     if let notes = contact.notes, !notes.isEmpty {
                         Text(notes).fhFont(.small).foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 0)
                 if session.canEditSchedule {
+                    Button {
+                        editing = contact
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                            .fhFont(.base)
+                            .foregroundStyle(FH.brand)
+                            .frame(width: FH.minTouch, height: FH.minTouch)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Edit \(contact.name)")
                     Button {
                         pendingDelete = contact
                     } label: {
@@ -80,8 +92,7 @@ struct ContactsView: View {
             }
 
             BigButton(title: "📞 Call \(contact.name)", icon: nil) {
-                let digits = contact.phone.filter { $0.isNumber || $0 == "+" }
-                if let url = URL(string: "tel:\(digits)") {
+                if let url = URL(string: "tel:\(Format.dialable(contact.phone))") {
                     UIApplication.shared.open(url)
                 }
             }
@@ -104,8 +115,12 @@ struct ContactsView: View {
     }
 
     private func load() async {
-        if let list: [Contact] = try? await APIClient.shared.get("/api/contacts") {
-            contacts = list
+        await people.load()
+        do {
+            contacts = try await APIClient.shared.get("/api/contacts")
+            loadFailed = false
+        } catch {
+            loadFailed = contacts.isEmpty
         }
     }
 
@@ -122,6 +137,8 @@ struct ContactsView: View {
 struct ContactFormSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(BannerCenter.self) private var banners
+    var existing: Contact?
+    var people: [Person]
     var onSaved: () async -> Void
 
     @State private var name = ""
@@ -129,6 +146,7 @@ struct ContactFormSheet: View {
     @State private var phone = ""
     @State private var address = ""
     @State private var notes = ""
+    @State private var personId: Int?
     @State private var isEmergency = false
     @State private var errorText: String?
 
@@ -137,11 +155,15 @@ struct ContactFormSheet: View {
             Form {
                 TextField("Name", text: $name)
                 Picker("Role", selection: $role) {
-                    Text("Doctor").tag("doctor")
-                    Text("Paramedics").tag("paramedics")
-                    Text("Occupational therapist").tag("occupational_therapist")
-                    Text("Pharmacist").tag("pharmacist")
-                    Text("Other").tag("other")
+                    ForEach(ContactRole.all, id: \.value) { option in
+                        Text(option.value == "other" ? "Other" : option.label).tag(option.value)
+                    }
+                }
+                Picker("For", selection: $personId) {
+                    Text("Everyone").tag(Int?.none)
+                    ForEach(people) { person in
+                        Text(person.name).tag(Int?.some(person.id))
+                    }
                 }
                 TextField("Phone", text: $phone).keyboardType(.phonePad)
                 TextField("Address (optional)", text: $address)
@@ -152,7 +174,7 @@ struct ContactFormSheet: View {
                 }
             }
             .fhFont(.base)
-            .navigationTitle("Add contact")
+            .navigationTitle(existing == nil ? "Add contact" : "Edit contact")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -164,6 +186,16 @@ struct ContactFormSheet: View {
                                   || phone.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            .onAppear {
+                guard let existing else { return }
+                name = existing.name
+                role = existing.role
+                phone = existing.phone
+                address = existing.address ?? ""
+                notes = existing.notes ?? ""
+                personId = existing.personId
+                isEmergency = existing.isEmergency
+            }
         }
     }
 
@@ -172,9 +204,14 @@ struct ContactFormSheet: View {
             let body = ContactIn(name: name, role: role, phone: phone,
                                  address: address.isEmpty ? nil : address,
                                  notes: notes.isEmpty ? nil : notes,
-                                 personId: nil, isEmergency: isEmergency)
-            let _: Contact = try await APIClient.shared.post("/api/contacts", body)
-            banners.confirm("Added \(name)")
+                                 personId: personId, isEmergency: isEmergency)
+            if let existing {
+                let _: Contact = try await APIClient.shared.put("/api/contacts/\(existing.id)", body)
+                banners.confirm("Saved \(name)")
+            } else {
+                let _: Contact = try await APIClient.shared.post("/api/contacts", body)
+                banners.confirm("Added \(name)")
+            }
             await onSaved()
             dismiss()
         } catch {
