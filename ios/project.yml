@@ -22,10 +22,17 @@ targets:
       properties:
         CFBundleDisplayName: FamilyHub
         CFBundleShortVersionString: $(MARKETING_VERSION)
-        # Set per build by scripts/testflight.sh; TestFlight rejects a repeated build number.
+        # Set per build (CI run number, or a timestamp from scripts/testflight.sh);
+        # TestFlight rejects a repeated build number.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        # Light appearance only (no dark mode), matching the web board.
+        # Light appearance only: the liquid metal look has no dark variant.
         UIUserInterfaceStyle: Light
+        # Bundled typefaces (ios/FamilyHub/Fonts): Sora for headings, Atkinson Hyperlegible for text.
+        UIAppFonts:
+          - Sora-SemiBold.ttf
+          - Sora-Bold.ttf
+          - AtkinsonHyperlegible-Regular.ttf
+          - AtkinsonHyperlegible-Bold.ttf
         UILaunchScreen:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations~ipad:
@@ -51,7 +58,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.blanke.homeboard
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CURRENT_PROJECT_VERSION: 1
-        MARKETING_VERSION: "1.1"
+        MARKETING_VERSION: "1.2"
         ENABLE_PREVIEWS: true
   FamilyHubTests:
     type: bundle.unit-test

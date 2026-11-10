@@ -4,18 +4,19 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
-// Tuned for the family-care audience: every variant is a ≥60px touch target
-// with large, high-contrast text. Radius + soft shadow match the Bright Care look.
+// Tuned for the family-care audience: every variant is a ≥64px touch target with
+// large, high-contrast text. Liquid metal: teal/green/red metal pills for actions,
+// chrome for secondary controls (classes in index.css).
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-3 whitespace-nowrap rounded-2xl font-semibold transition-all active:scale-[0.98] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-6 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-3 whitespace-nowrap rounded-pill font-bold transition-all active:scale-[0.98] focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-6 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow-card hover:bg-primary/90",
-        destructive: "bg-destructive text-destructive-foreground shadow-card hover:bg-destructive/90",
-        confirm: "bg-confirm text-confirm-foreground shadow-card hover:bg-confirm/90",
-        outline: "border-2 border-border bg-card text-foreground shadow-card hover:bg-accent",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
+        default: "btn-primary hover:brightness-110",
+        destructive: "btn-danger hover:brightness-110",
+        confirm: "btn-confirm hover:brightness-110",
+        outline: "chrome hover:brightness-105",
+        secondary: "chrome hover:brightness-105",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline min-h-0",
       },

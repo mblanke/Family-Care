@@ -48,10 +48,10 @@ final class CareFlowUITests: XCTestCase {
         qEditor.typeText(question)
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 10), "Saved question not in the log")
-        let check = app.buttons["Check off: \(question)"]
+        let check = app.buttons["Mark \(question) done"]
         XCTAssertTrue(check.waitForExistence(timeout: 5))
         check.tap()
-        XCTAssertTrue(app.buttons["Mark as not done: \(question)"].waitForExistence(timeout: 10), "Question did not show as answered")
+        XCTAssertTrue(app.buttons["Mark \(question) not done"].waitForExistence(timeout: 10), "Question did not show as answered")
     }
 
     func testTodayShowsHospitalCardAndQuickAddOpensComposer() throws {

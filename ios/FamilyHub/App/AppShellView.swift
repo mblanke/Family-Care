@@ -18,7 +18,7 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
         case .summary: return "Summary for staff"
         case .schedule: return "Schedule"
         case .month: return "Month"
-        case .bp: return "Blood Pressure"
+        case .bp: return "Blood pressure"
         case .contacts: return "Contacts"
         case .birthdays: return "Birthdays"
         case .accounts: return "Accounts"
@@ -36,9 +36,9 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
         case .schedule: return "calendar"
         case .month: return "calendar.badge.clock"
         case .bp: return "heart.fill"
-        case .contacts: return "phone.fill"
-        case .birthdays: return "gift.fill"
-        case .accounts: return "person.2.fill"
+        case .contacts: return "person.fill"
+        case .birthdays: return "birthday.cake.fill"
+        case .accounts: return "key.fill"
         }
     }
 
@@ -140,10 +140,13 @@ struct AppShellView: View {
             List(Screen.sidebar(for: session.role),
                  selection: Binding(get: { Optional(nav.selection) }, set: { nav.selection = $0 ?? .today })) { screen in
                 Label(screen.title, systemImage: screen.icon)
-                    .fhFont(.base, weight: .semibold)
+                    .fhFont(.base, weight: .bold)
                     .frame(minHeight: FH.minTouch - 16)
                     .tag(screen)
             }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .groundBackground()
             .navigationTitle(session.appDisplayName)
             .toolbar { headerToolbar }
         } detail: {
@@ -151,6 +154,7 @@ struct AppShellView: View {
                 screenView(nav.selection == .more ? .today : nav.selection)
                     .navigationTitle(nav.selection.title)
                     .navigationBarTitleDisplayMode(.inline)
+                    .toolbarBackground(.visible, for: .navigationBar)
             }
         }
     }
@@ -166,10 +170,12 @@ struct AppShellView: View {
                             MoreView()
                                 .navigationTitle("More")
                                 .toolbar { headerToolbar }
+                                .toolbarBackground(.visible, for: .navigationBar)
                                 .navigationDestination(for: Screen.self) { destination in
                                     screenView(destination)
                                         .navigationTitle(destination.title)
                                         .navigationBarTitleDisplayMode(.inline)
+                                        .toolbarBackground(.visible, for: .navigationBar)
                                 }
                         }
                     } else {
@@ -177,6 +183,7 @@ struct AppShellView: View {
                             screenView(screen)
                                 .navigationTitle(screen == .today ? session.appDisplayName : screen.title)
                                 .toolbar { headerToolbar }
+                                .toolbarBackground(.visible, for: .navigationBar)
                         }
                     }
                 }
@@ -189,20 +196,44 @@ struct AppShellView: View {
     @ToolbarContentBuilder
     private var headerToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
+            let large = session.fontScale > 1
             Button {
                 Task { await session.toggleFontScale() }
             } label: {
-                Text(session.fontScale > 1 ? "Aa Normal" : "Aa Larger")
-                    .fhFont(.small, weight: .semibold)
+                HStack(spacing: 6) {
+                    Text("Aa").fhDisplay(.small)
+                    // Phones have no room for the words beside Sign out; the label is still read aloud.
+                    if !nav.isCompact {
+                        Text(large ? "Normal text" : "Larger text").fhFont(.small, weight: .bold)
+                    } else {
+                        Image(systemName: large ? "minus" : "plus").font(.system(size: 14, weight: .heavy))
+                    }
+                }
+                .fixedSize()
+                .foregroundStyle(FH.ink)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 40)
+                .chrome()
             }
-            .accessibilityLabel(session.fontScale > 1 ? "Switch to normal text size" : "Switch to larger text size")
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel(large ? "Switch to normal text size" : "Switch to larger text size")
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button {
                 Task { await session.logout() }
             } label: {
-                Text("Sign out").fhFont(.small, weight: .semibold)
+                HStack(spacing: 6) {
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                    Text("Sign out").fhFont(.small, weight: .bold)
+                }
+                .fixedSize()
+                .foregroundStyle(FH.ink)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 40)
+                .chrome()
             }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("Sign out")
         }
     }
 
@@ -234,14 +265,13 @@ struct ListsView: View {
             SegControl(options: [("todo", "To-do"), ("grocery", "Grocery")], selection: $tab)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(FH.canvas)
             if tab == "grocery" {
                 GroceryView()
             } else {
                 TodoView()
             }
         }
-        .background(FH.canvas)
+        .groundBackground()
     }
 }
 
@@ -256,23 +286,22 @@ struct MoreView: View {
                     NavigationLink(value: screen) {
                         HStack(spacing: 14) {
                             Image(systemName: screen.icon)
-                                .fhFont(.big)
+                                .font(.system(size: 28, weight: .semibold))
                                 .foregroundStyle(FH.brand)
                                 .frame(width: 44)
-                            Text(screen.title).fhFont(.base, weight: .semibold).foregroundStyle(FH.ink)
+                            Text(screen.title).fhFont(.big, weight: .bold).foregroundStyle(FH.ink)
                             Spacer(minLength: 0)
-                            Image(systemName: "chevron.right").foregroundStyle(FH.mutedInk)
+                            Image(systemName: "chevron.right").foregroundStyle(FH.inkSoft)
                         }
-                        .padding(.horizontal, 16)
-                        .frame(maxWidth: .infinity, minHeight: FH.minTouch + 8)
-                        .background(FH.paper, in: RoundedRectangle(cornerRadius: FH.radius))
-                        .overlay(RoundedRectangle(cornerRadius: FH.radius).strokeBorder(FH.border, lineWidth: 1))
+                        .padding(.horizontal, 20)
+                        .frame(maxWidth: .infinity, minHeight: FH.minTouch + 12)
+                        .glass()
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableStyle())
                 }
             }
             .padding(16)
         }
-        .background(FH.canvas)
+        .groundBackground()
     }
 }

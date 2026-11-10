@@ -52,25 +52,24 @@ struct CareLogView: View {
                 }
 
                 if Screen.sidebar(for: session.role).contains(.summary) {
-                    BigButton(title: "Summary for staff", icon: "doc.text.fill", background: FH.Tint.med.ink) {
+                    BigButton(title: "Summary for staff", icon: "doc.text.fill", variant: .secondary) {
                         nav.go(.summary, role: session.role)
                     }
                 }
 
                 if !pastStays.isEmpty {
-                    ScreenHeading(text: "Earlier stays")
                     ForEach(pastStays) { stay in
-                        Card {
+                        Card(title: "Earlier stay", icon: "clock.arrow.circlepath") {
                             Text(stay.whereLine).fhFont(.base, weight: .semibold)
                             Text("\(Format.shortDay(stay.admittedOn)) – \(Format.shortDay(stay.dischargedOn ?? ""))")
-                                .fhFont(.small).foregroundStyle(FH.mutedInk)
+                                .fhFont(.small).foregroundStyle(FH.inkSoft)
                             if let reason = stay.reason, !reason.isEmpty {
-                                Text(reason).fhFont(.small).foregroundStyle(FH.mutedInk)
+                                Text(reason).fhFont(.small).foregroundStyle(FH.inkSoft)
                             }
                             if session.canEditSchedule {
-                                Button("Edit") { stayEditor = StayEditor(stay: stay) }
-                                    .fhFont(.small, weight: .semibold)
-                                    .frame(minHeight: 44)
+                                BigButton(title: "Edit", icon: "square.and.pencil", variant: .secondary, fullWidth: false) {
+                                    stayEditor = StayEditor(stay: stay)
+                                }
                             }
                         }
                     }
@@ -78,7 +77,7 @@ struct CareLogView: View {
             }
             .padding(16)
         }
-        .background(FH.canvas)
+        .groundBackground()
         .task { await people.load(); await load(); openRequestedComposer() }
         .refreshable { await load() }
         .onChange(of: people.selected?.id) { notes = []; stays = []; loaded = false; Task { await load() } }
@@ -113,47 +112,39 @@ struct CareLogView: View {
     @ViewBuilder
     private var stayCard: some View {
         if let stay = currentStay {
-            Card(tint: .care) {
-                Text("🏥 In hospital").fhFont(.base, weight: .bold)
-                Text(stay.whereLine).fhFont(.base)
+            Card(title: "In hospital", icon: "cross.case.fill", tint: .care) {
+                Text(stay.whereLine).fhFont(.big, weight: .bold)
                 if let day = Format.dayNumber(since: stay.admittedOn) {
                     Text("Day \(day) · Admitted \(Format.shortDay(stay.admittedOn))")
-                        .fhFont(.small).foregroundStyle(FH.mutedInk)
+                        .fhFont(.small).foregroundStyle(FH.inkSoft)
                 }
                 if let reason = stay.reason, !reason.isEmpty {
-                    Text(reason).fhFont(.small).foregroundStyle(FH.mutedInk)
+                    Text(reason).fhFont(.small).foregroundStyle(FH.inkSoft)
                 }
                 if let phone = stay.wardPhone, !phone.isEmpty {
-                    BigButton(title: "📞 Call the ward", icon: nil) {
+                    BigButton(title: "Call the ward", icon: "phone.fill", variant: .confirm) {
                         if let url = URL(string: "tel:\(Format.dialable(phone))") { UIApplication.shared.open(url) }
                     }
                 }
                 if session.canEditSchedule {
-                    Button("Edit stay or discharge") { stayEditor = StayEditor(stay: stay) }
-                        .fhFont(.base, weight: .semibold)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                    BigButton(title: "Edit stay or discharge", icon: "square.and.pencil", variant: .secondary) {
+                        stayEditor = StayEditor(stay: stay)
+                    }
                 }
             }
         } else if session.canEditSchedule && loaded {
-            Button {
+            BigButton(title: "Add a hospital stay", icon: "bed.double.fill", variant: .secondary) {
                 stayEditor = StayEditor(stay: nil)
-            } label: {
-                Label("Add a hospital stay", systemImage: "bed.double.fill")
-                    .fhFont(.base, weight: .semibold)
-                    .foregroundStyle(FH.ink)
-                    .frame(maxWidth: .infinity, minHeight: FH.minTouch)
-                    .background(FH.secondary, in: RoundedRectangle(cornerRadius: 14))
             }
-            .buttonStyle(.plain)
         }
     }
 
     private var filterChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                Chip(title: "All", selected: filter == nil) { filter = nil }
+                FilterChip(title: "All", selected: filter == nil) { filter = nil }
                 ForEach(NoteKind.loggable) { kind in
-                    Chip(title: CareLog.chipTitle(kind, in: notes), icon: kind.icon, selected: filter == kind) {
+                    FilterChip(title: CareLog.chipTitle(kind, in: notes), icon: kind.icon, selected: filter == kind) {
                         filter = kind
                     }
                 }
@@ -166,17 +157,9 @@ struct CareLogView: View {
         return Card(tint: CareLog.tint(for: kind)) {
             HStack(alignment: .top, spacing: 12) {
                 if kind.canResolve {
-                    Button {
+                    CheckSquare(done: note.isResolved, itemName: note.body) {
                         Task { await toggleResolved(note) }
-                    } label: {
-                        Image(systemName: note.isResolved ? "checkmark.square.fill" : "square")
-                            .fhFont(.big, weight: .bold)
-                            .foregroundStyle(note.isResolved ? FH.confirm : FH.ink)
-                            .frame(width: FH.minTouch, height: FH.minTouch)
-                            .background(FH.paper, in: RoundedRectangle(cornerRadius: 12))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(note.isResolved ? "Mark as not done: \(note.body)" : "Check off: \(note.body)")
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Label(kind.label, systemImage: kind.icon)
@@ -187,20 +170,13 @@ struct CareLogView: View {
                         .strikethrough(note.isResolved)
                     Text(CareLog.byline(note))
                         .fhFont(.small)
-                        .foregroundStyle(FH.mutedInk)
+                        .foregroundStyle(FH.inkSoft)
                 }
                 Spacer(minLength: 0)
                 if session.isAdmin || session.user?.id == note.authorUserId {
-                    Button {
+                    IconButton(systemName: "trash", label: "Delete entry", size: 52) {
                         pendingDelete = note
-                    } label: {
-                        Image(systemName: "trash")
-                            .fhFont(.base)
-                            .foregroundStyle(FH.danger)
-                            .frame(width: 44, height: 44)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Delete entry")
                 }
             }
         }
@@ -353,7 +329,7 @@ struct CareNoteSheet: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 8) {
                                     ForEach(team) { contact in
-                                        Chip(title: contact.name, selected: staffName == contact.name) {
+                                        FilterChip(title: contact.name, selected: staffName == contact.name) {
                                             staffName = contact.name
                                         }
                                     }
@@ -367,11 +343,11 @@ struct CareNoteSheet: View {
                         DatePicker(kind == .fall ? "When it happened" : "When", selection: $when, in: ...Date())
                     }
                 }
-                if let errorText {
-                    Text(errorText).foregroundStyle(FH.danger)
-                }
+                if let errorText { InlineError(text: errorText) }
             }
             .fhFont(.base)
+            .scrollContentBackground(.hidden)
+            .groundBackground()
             .navigationTitle(person.map { "\($0.name): care log" } ?? "Care log")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -451,11 +427,11 @@ struct StaySheet: View {
                         DatePicker("Went home", selection: $dischargedOn, in: admitted..., displayedComponents: .date)
                     }
                 }
-                if let errorText {
-                    Text(errorText).foregroundStyle(FH.danger)
-                }
+                if let errorText { InlineError(text: errorText) }
             }
             .fhFont(.base)
+            .scrollContentBackground(.hidden)
+            .groundBackground()
             .navigationTitle(existing == nil ? "Add hospital stay" : "Edit hospital stay")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

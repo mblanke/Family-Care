@@ -2,6 +2,33 @@
 
 Handoff notes between machines (Windows, Mac, Atlas). Newest entry first. No secrets.
 
+## 2026-11-09 (late night) — Mac (guapo) — GitHub main merged into this branch
+
+Marc-Andre chose "merge GitHub first". `github` remote added (`mblanke/Family-Care`); `github/main` (`d774f1c`)
+merged into `claude/testflight-update-features-d7150d`. 55 conflicts resolved:
+
+- **Backend**: live-server code kept; GitHub's BP printout fix came in clean. Migration chain is now
+  `b8c9d0e1f2a3` (live DB) -> `b1c4e2f9a7d3` (Mom's colour, re-parented; never applied anywhere) -> `c9d0e1f2a3b4`
+  (care log). Checked up/down/up on SQLite from the live revision; not run on PostgreSQL.
+- **Web**: the live (modernize) screens were kept, because the redesign was built on the old frontend that lacks
+  notes, bills, pillbox etc. The liquid metal look was ported as a layer instead: fonts (Sora, Atkinson
+  Hyperlegible), platinum ground, glass cards, chrome secondary buttons, metal action pills, field and dialog
+  styles, 22px base text, 64px targets, new icons. Applied through tokens and the shared shadcn button / card /
+  input / dialog, so every screen picks it up. **Not ported**: the redesign's per-screen layouts, SVG icon set,
+  and its content-review copy changes; its old-frontend-only components were dropped. Dark mode still follows
+  the device on the web (flat tokens, no metal).
+- **iOS**: GitHub's liquid metal port taken for every screen, then Builds A/B re-applied on top in that style:
+  five tabs, Today dashboard, Care log, Summary + PDF, contact edit, optimistic lists, shared Dad/Mom choice,
+  FamilyHub name, light only, per-build number. Version **1.2** (1.1 build 1 is already on TestFlight).
+- Tests: DoD green (frontend 72, backend 217), mcpserver 18, iOS unit 27, iOS UI 4 against the local server.
+  Web checked in the browser against the local server (login + Today).
+
+**Before any push to public GitHub**: `backend/app/seed.py` on this branch (from modernize) contains real family
+names, birth dates, phone numbers and a doctor's email. GitHub main has never had them. Needs a decision
+(private repo, or move the seed data out of the repo).
+
+**Still to do**: pause `family-hub-update.timer`, DB backup, deploy, push, TestFlight upload.
+
 ## 2026-11-09 (night) — Mac (guapo) — deploy to Atlas STOPPED before any change
 
 Nothing was changed on Atlas. Read-only inspection found three lines of work that were never joined:

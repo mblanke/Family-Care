@@ -1,68 +1,89 @@
 import SwiftUI
+import UIKit
 
-/// Design tokens from frontend/tailwind.config.ts and the accessibility rules in
-/// docs/superpowers/plans/2026-06-22-family-hub-overview.md:
-/// base text 20px (big 28 / huge 40), touch targets ≥60pt, never color alone.
+/// Design tokens mirroring frontend/tailwind.config.ts and frontend/src/index.css
+/// ("liquid metal", senior-first). Rules that still hold: big text, touch targets
+/// >= 64pt, text + icon (never colour alone), person colour always beside the name.
 enum FH {
-    // Light-only palette, mirrored from frontend/src/index.css :root (Daylight Board).
-    static let ink = Color(h: 215, s: 19, l: 11)
+    // Ink and ground
+    static let ink = Color(hex: 0x0F1720)        // 16:1 on glass
+    static let inkSoft = Color(hex: 0x3B4652)    // secondary text, 8:1 on glass
     static let paper = Color.white
-    static let canvas = Color(h: 197, s: 33, l: 95)        // pale sky page background
-    static let brand = Color(h: 193, s: 84, l: 30)
-    static let secondary = Color(h: 199, s: 26, l: 92)     // secondary buttons / chips
-    static let border = Color(h: 199, s: 26, l: 85)
-    static let mutedInk = Color(h: 215, s: 12, l: 38)
-    static let highlight = Color(h: 22, s: 92, l: 52)
-    static let dad = Color(h: 216, s: 88, l: 52)
-    static let mom = Color(h: 265, s: 90, l: 70)
-    static let confirm = Color(h: 142, s: 64, l: 30)
-    static let danger = Color(h: 0, s: 72, l: 42)
-    static let radius: CGFloat = 16
+    static let ground = Color(hex: 0xE6E9EE)     // flat fallback for the platinum ground
 
-    /// Domain tints (background / border / ink), same triplets as the web board.
+    // Brand teal metal (white text stays >= 4.5:1 on every band)
+    static let brand = Color(hex: 0x0E7490)
+    static let brandLight = Color(hex: 0x0F7F9D)
+    static let brandDark = Color(hex: 0x0A5570)
+    static let brandEdge = Color(hex: 0x084B5E)
+
+    static let confirm = Color(hex: 0x1A7F37)
+    static let confirmLight = Color(hex: 0x22883F)
+    static let confirmDark = Color(hex: 0x145F2A)
+    static let confirmEdge = Color(hex: 0x0F4F22)
+
+    static let danger = Color(hex: 0xB3261E)
+    static let dangerLight = Color(hex: 0xC4362C)
+    static let dangerDark = Color(hex: 0x8D1D17)
+    static let dangerEdge = Color(hex: 0x6E1511)
+
+    // People (the API sends each person's colour; these are the seed defaults)
+    static let dad = Color(hex: 0x1F6FEB)
+    static let mom = Color(hex: 0x8A5CF0)
+
+    /// Soft domain tints for cards that need to stand out on the platinum ground
+    /// (background / border / ink). Always paired with an icon and a label.
     struct Tint {
         var bg: Color, border: Color, ink: Color
-        static let appt = Tint(bg: Color(h: 216, s: 55, l: 95), border: Color(h: 216, s: 45, l: 84), ink: Color(h: 216, s: 62, l: 40))
-        static let med = Tint(bg: Color(h: 193, s: 48, l: 93), border: Color(h: 193, s: 42, l: 79), ink: Color(h: 193, s: 78, l: 27))
-        static let bill = Tint(bg: Color(h: 142, s: 40, l: 94), border: Color(h: 142, s: 32, l: 79), ink: Color(h: 142, s: 55, l: 26))
-        static let fete = Tint(bg: Color(h: 38, s: 78, l: 93), border: Color(h: 38, s: 60, l: 76), ink: Color(h: 30, s: 72, l: 34))
-        static let note = Tint(bg: Color(h: 265, s: 45, l: 95), border: Color(h: 265, s: 35, l: 85), ink: Color(h: 265, s: 42, l: 42))
-        /// Hospital / needs-attention: warm, from the web's highlight hue.
-        static let care = Tint(bg: Color(h: 22, s: 90, l: 95), border: Color(h: 22, s: 70, l: 80), ink: Color(h: 22, s: 80, l: 32))
-        static let plain = Tint(bg: .white, border: FH.border, ink: FH.ink)
+        static let care = Tint(bg: Color(hex: 0xFFF1E8), border: Color(hex: 0xF0C3A3), ink: Color(hex: 0x93441A)) // hospital, falls
+        static let appt = Tint(bg: Color(hex: 0xEAF0FB), border: Color(hex: 0xC8D6EE), ink: Color(hex: 0x274F9F))
+        static let med = Tint(bg: Color(hex: 0xE6F3F7), border: Color(hex: 0xB5D8E2), ink: Color(hex: 0x0F6278))
+        static let bill = Tint(bg: Color(hex: 0xEAF5EE), border: Color(hex: 0xBBD9C4), ink: Color(hex: 0x1E6736))
+        static let fete = Tint(bg: Color(hex: 0xFBF1DE), border: Color(hex: 0xE8CF9B), ink: Color(hex: 0x955C18))
+        static let note = Tint(bg: Color(hex: 0xF1EDFA), border: Color(hex: 0xD6CCEC), ink: Color(hex: 0x5B3E98))
     }
 
-    static let baseSize: CGFloat = 20
-    static let bigSize: CGFloat = 28
-    static let hugeSize: CGFloat = 40
-    static let minTouch: CGFloat = 60
+    // Type scale (points, before the user's Larger-text multiplier)
+    static let smallSize: CGFloat = 18
+    static let baseSize: CGFloat = 22
+    static let bigSize: CGFloat = 30
+    static let titleSize: CGFloat = 32
+    static let hugeSize: CGFloat = 48
+
+    // Shape
+    static let minTouch: CGFloat = 64
+    static let cardRadius: CGFloat = 28
+    static let wellRadius: CGFloat = 22
+    static let squareRadius: CGFloat = 20
+    static let fieldRadius: CGFloat = 20
+    static let pillRadius: CGFloat = 999
+
+    // Bundled fonts (ios/FamilyHub/Fonts, registered via UIAppFonts in project.yml)
+    static let bodyFont = "AtkinsonHyperlegible-Regular"
+    static let bodyBoldFont = "AtkinsonHyperlegible-Bold"
+    static let displayFont = "Sora-Bold"
+    static let displaySemiFont = "Sora-SemiBold"
 
     static func personColor(_ person: Person?) -> Color {
         guard let person, let value = UInt32(person.color.dropFirst(), radix: 16) else { return brand }
         return Color(hex: value)
     }
+
+    /// Resolves a text style to a bundled font, falling back to the system font if
+    /// the custom face is missing so the app never renders blank text.
+    static func font(_ style: FHTextStyle, weight: Font.Weight, display: Bool, scale: CGFloat) -> Font {
+        let size = style.size * scale
+        let bold = weight == .semibold || weight == .bold || weight == .heavy || weight == .black
+        let useDisplay = display || style == .huge || style == .title
+        let name = useDisplay ? (bold ? displayFont : displaySemiFont) : (bold ? bodyBoldFont : bodyFont)
+        if UIFont(name: name, size: size) != nil {
+            return .custom(name, fixedSize: size)
+        }
+        return .system(size: size, weight: weight, design: useDisplay ? .rounded : .default)
+    }
 }
 
 extension Color {
-    /// CSS-style HSL (degrees, percent, percent) so tokens can be copied from the web verbatim.
-    init(h: Double, s: Double, l: Double) {
-        let s = s / 100, l = l / 100
-        let c = (1 - abs(2 * l - 1)) * s
-        let hp = (h.truncatingRemainder(dividingBy: 360)) / 60
-        let x = c * (1 - abs(hp.truncatingRemainder(dividingBy: 2) - 1))
-        let (r, g, b): (Double, Double, Double)
-        switch hp {
-        case 0..<1: (r, g, b) = (c, x, 0)
-        case 1..<2: (r, g, b) = (x, c, 0)
-        case 2..<3: (r, g, b) = (0, c, x)
-        case 3..<4: (r, g, b) = (0, x, c)
-        case 4..<5: (r, g, b) = (x, 0, c)
-        default: (r, g, b) = (c, 0, x)
-        }
-        let m = l - c / 2
-        self.init(red: r + m, green: g + m, blue: b + m)
-    }
-
     init(hex: UInt32) {
         self.init(
             red: Double((hex >> 16) & 0xFF) / 255,
@@ -87,13 +108,14 @@ extension EnvironmentValues {
 
 /// Scaled text helper: `.fhFont(.base)` etc., multiplied by the user's font scale.
 enum FHTextStyle {
-    case base, big, huge, small
+    case small, base, big, title, huge
 
     var size: CGFloat {
         switch self {
-        case .small: return 16
+        case .small: return FH.smallSize
         case .base: return FH.baseSize
         case .big: return FH.bigSize
+        case .title: return FH.titleSize
         case .huge: return FH.hugeSize
         }
     }
@@ -103,14 +125,21 @@ private struct FHFont: ViewModifier {
     @Environment(\.fhScale) private var scale
     let style: FHTextStyle
     let weight: Font.Weight
+    let display: Bool
 
     func body(content: Content) -> some View {
-        content.font(.system(size: style.size * scale, weight: weight))
+        content.font(FH.font(style, weight: weight, display: display, scale: scale))
     }
 }
 
 extension View {
+    /// Body text in Atkinson Hyperlegible. `.title` and `.huge` always use Sora.
     func fhFont(_ style: FHTextStyle, weight: Font.Weight = .regular) -> some View {
-        modifier(FHFont(style: style, weight: weight))
+        modifier(FHFont(style: style, weight: weight, display: false))
+    }
+
+    /// Sora at any size: headings, time chips, big numerals.
+    func fhDisplay(_ style: FHTextStyle, weight: Font.Weight = .bold) -> some View {
+        modifier(FHFont(style: style, weight: weight, display: true))
     }
 }

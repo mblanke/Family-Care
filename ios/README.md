@@ -16,8 +16,15 @@ using the same session-cookie login. Light appearance only.
   every screen. `Navigator` lets Today's cards jump to a screen; `PeopleStore` holds the Dad/Mom
   choice for all screens and remembers it
 - `FamilyHub/Screens` — one view per screen, mirroring the web behavior
-- `FamilyHub/Lib` — design tokens (`Theme.swift`) and verbatim datetime formatting
-  (`Format.swift` — API datetimes are naive strings, never re-zoned)
+- `FamilyHub/Components` — the "liquid metal" materials (`Materials.swift`: platinum ground,
+  glass cards, chrome controls, metal action fills, field style) and shared controls
+  (`Controls.swift`: BigButton variants, SegControl, BigStepper, CheckSquare, Card with optional
+  tint, Well, Chip, FilterChip)
+- `FamilyHub/Fonts` — Sora (headings) and Atkinson Hyperlegible (text), registered via
+  `UIAppFonts` in `project.yml`; OFL licences alongside
+- `FamilyHub/Lib` — design tokens (`Theme.swift`, mirrors `frontend/tailwind.config.ts`) and
+  datetime formatting (`Format.swift` — appointment times are naive strings shown verbatim;
+  server stamps in the care log and summary are converted from UTC)
 - `FamilyHub/Screens/CareLogView.swift`, `SummaryView.swift` — care log (updates, questions, falls,
   discharge items, hospital stays) and the one-page summary for staff with PDF export
 - `FamilyHubTests` / `FamilyHubUITests` — unit tests, plus two UI flows that are skipped unless
@@ -60,5 +67,10 @@ After upload, check App Store Connect > TestFlight that the build is on the inte
 testers group (no App Review; the server is Tailscale-only so reviewers could never
 reach it). Each device needs the Tailscale app on the tailnet plus TestFlight.
 
-`.github/workflows/testflight.yml` is not in use: the repo lives on the self-hosted git
-server, which has no macOS runner.
+On GitHub (`mblanke/Family-Care`) two workflows do the same without a signed-in Mac:
+
+- `.github/workflows/ios-build.yml` runs on pull requests touching `ios/`: XcodeGen, a simulator
+  build, the unit tests, and a Login screenshot as an artifact.
+- `.github/workflows/testflight.yml` runs on every push to `main` touching `ios/` (or by manual
+  dispatch): archives with the App Store Connect API key in the repo secrets and uploads. The
+  build number is the workflow run number.

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Today as a dashboard: who is in hospital, what needs attention, quick ways to log
-/// something, then the day's appointments, rides and open to-dos.
+/// something, then the day's appointments, open to-dos and birthdays.
 struct TodayView: View {
     @Environment(AppSession.self) private var session
     @Environment(BannerCenter.self) private var banners
@@ -19,18 +19,17 @@ struct TodayView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text(Format.day(Format.isoDate(Date())))
-                    .fhFont(.big, weight: .bold)
-                    .accessibilityAddTraits(.isHeader)
+                ScreenHeading(text: "Today", sub: Format.day(Format.isoDate(Date())))
 
                 ForEach(stays) { stay in
                     hospitalCard(stay)
                 }
 
                 if !attention.isEmpty {
-                    ScreenHeading(text: "Needs attention")
-                    ForEach(attention) { nudge in
-                        nudgeCard(nudge)
+                    Card(title: "Needs attention", icon: "bell.fill") {
+                        ForEach(attention) { nudge in
+                            nudgeRow(nudge)
+                        }
                     }
                 }
 
@@ -39,46 +38,62 @@ struct TodayView: View {
                 }
 
                 if let data {
-                    ScreenHeading(text: "Appointments")
-                    if data.appointments.isEmpty {
-                        Card { Text("Nothing scheduled today.").fhFont(.base) }
-                    } else {
+                    Card(title: "Appointments", icon: "calendar") {
+                        if data.appointments.isEmpty {
+                            Text("Nothing scheduled today.").fhFont(.big)
+                        }
                         ForEach(data.appointments) { occurrence in
-                            AppointmentCard(occurrence: occurrence, rideLabel: "Needs a ride")
+                            AppointmentCard(occurrence: occurrence, people: people.people)
                         }
                     }
 
                     if !data.openTodos.isEmpty {
-                        ScreenHeading(text: "To-do")
-                        ForEach(data.openTodos.prefix(5)) { todo in
-                            todoRow(todo)
-                        }
-                        if data.openTodos.count > 5 {
-                            Button("See all \(data.openTodos.count)") { nav.go(.lists, role: session.role) }
-                                .fhFont(.base, weight: .semibold)
-                                .frame(minHeight: 44)
+                        Card(title: "To do", icon: "checklist") {
+                            ForEach(data.openTodos.prefix(5)) { todo in
+                                HStack(spacing: 14) {
+                                    CheckSquare(done: false, itemName: todo.text) {
+                                        Task { await complete(todo) }
+                                    }
+                                    Text(todo.text).fhFont(.big)
+                                    Spacer(minLength: 0)
+                                }
+                            }
+                            if data.openTodos.count > 5 {
+                                BigButton(title: "See all \(data.openTodos.count)", icon: "checklist",
+                                          variant: .secondary, fullWidth: false) {
+                                    nav.go(.lists, role: session.role)
+                                }
+                            }
                         }
                     }
 
                     if !data.upcomingBirthdays.isEmpty {
-                        ScreenHeading(text: "Coming up")
-                        ForEach(data.upcomingBirthdays) { upcoming in
-                            Card(tint: .fete) {
-                                Text("🎂 \(upcoming.name)'s birthday in \(upcoming.daysUntil) day\(upcoming.daysUntil == 1 ? "" : "s")"
-                                     + (upcoming.turning.map { " (turning \($0))" } ?? ""))
-                                    .fhFont(.base)
+                        Card(title: "Coming up", icon: "birthday.cake.fill") {
+                            ForEach(data.upcomingBirthdays) { upcoming in
+                                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                                    Image(systemName: "birthday.cake.fill")
+                                        .font(.system(size: 28))
+                                        .foregroundStyle(FH.brand)
+                                        .accessibilityHidden(true)
+                                    Text(birthdayLine(upcoming)).fhFont(.big)
+                                }
                             }
                         }
                     }
                 } else if loadFailed {
-                    LoadFailedCard { await load() }
+                    Card {
+                        InlineError(text: "Couldn't load today's plan.")
+                        BigButton(title: "Try again", icon: "arrow.clockwise", variant: .secondary, fullWidth: false) {
+                            Task { await load() }
+                        }
+                    }
                 } else {
                     ProgressView().frame(maxWidth: .infinity)
                 }
             }
             .padding(16)
         }
-        .background(FH.canvas)
+        .groundBackground()
         .task { await load() }
         .refreshable { await load() }
         .alert("Add a to-do", isPresented: $showTodoPrompt) {
@@ -91,22 +106,16 @@ struct TodayView: View {
     // MARK: - Sections
 
     private func hospitalCard(_ stay: Stay) -> some View {
-        Card(tint: .care) {
-            Text("🏥 \(people.name(stay.personId)) is in hospital")
-                .fhFont(.base, weight: .bold)
-            Text(stay.whereLine).fhFont(.base)
-            Text(dayLine(stay)).fhFont(.small).foregroundStyle(FH.mutedInk)
+        Card(title: "\(people.name(stay.personId)) is in hospital", icon: "cross.case.fill", tint: .care) {
+            Text(stay.whereLine).fhFont(.big, weight: .bold)
+            Text(dayLine(stay)).fhFont(.base).foregroundStyle(FH.inkSoft)
             if let phone = stay.wardPhone, !phone.isEmpty {
-                BigButton(title: "📞 Call the ward", icon: nil) { call(phone) }
+                BigButton(title: "Call the ward", icon: "phone.fill", variant: .confirm) { call(phone) }
             }
             if Screen.tabs(for: session.role).contains(.care) {
-                Button {
+                BigButton(title: "Open care log", icon: "cross.case.fill", variant: .secondary) {
                     people.select(id: stay.personId)
                     nav.go(.care, role: session.role)
-                } label: {
-                    Label("Open care log", systemImage: "cross.case.fill")
-                        .fhFont(.base, weight: .semibold)
-                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
             }
         }
@@ -118,28 +127,33 @@ struct TodayView: View {
         return "Day \(day) · \(admitted)"
     }
 
-    private func nudgeCard(_ nudge: Nudge) -> some View {
+    private func nudgeRow(_ nudge: Nudge) -> some View {
         let target = Self.destination(for: nudge.kind)
         return Button {
             guard let target else { return }
             if nudge.personId != nil { people.select(id: nudge.personId) }
             nav.go(target, role: session.role)
         } label: {
-            Card(tint: Self.tint(for: nudge.kind)) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(nudge.title).fhFont(.base, weight: .bold)
-                        Text(nudge.body).fhFont(.small).foregroundStyle(FH.mutedInk)
+            Well {
+                HStack(alignment: .center, spacing: 12) {
+                    Image(systemName: Self.icon(for: nudge.kind))
+                        .font(.system(size: 26, weight: .semibold))
+                        .foregroundStyle(FH.brandDark)
+                        .frame(width: 36)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(nudge.title).fhFont(.base, weight: .bold).foregroundStyle(FH.ink)
+                        Text(nudge.body).fhFont(.small).foregroundStyle(FH.inkSoft)
                     }
+                    .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     if target != nil {
-                        Image(systemName: "chevron.right").foregroundStyle(FH.mutedInk)
+                        Image(systemName: "chevron.right").foregroundStyle(FH.inkSoft)
                     }
                 }
-                .multilineTextAlignment(.leading)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
     }
 
     /// Where a needs-attention item leads. Kinds come from backend/app/services/care_brain.py.
@@ -153,27 +167,30 @@ struct TodayView: View {
         }
     }
 
-    static func tint(for kind: String) -> FH.Tint {
+    static func icon(for kind: String) -> String {
         switch kind {
-        case "meds_due", "pickup_due": return .med
-        case "ride_tomorrow": return .appt
-        case "bill_due": return .bill
-        case "note_unack", "questions_open": return .note
-        default: return .care
+        case "meds_due", "pickup_due": return "pills.fill"
+        case "ride_tomorrow": return "car.fill"
+        case "bp_out_of_range", "bp_stale": return "heart.fill"
+        case "bill_due": return "dollarsign.circle.fill"
+        case "questions_open": return "questionmark.circle.fill"
+        case "note_unack": return "note.text"
+        case "checkin_missing": return "hand.wave.fill"
+        default: return "bell.fill"
         }
     }
 
     private var quickAdd: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ScreenHeading(text: "Quick add")
+        Card(title: "Quick add", icon: "plus.circle.fill") {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Chip(title: "Update", icon: NoteKind.update.icon) { compose(.update) }
-                    Chip(title: "Question", icon: NoteKind.question.icon) { compose(.question) }
-                    Chip(title: "Fall", icon: NoteKind.fall.icon) { compose(.fall) }
-                    Chip(title: "BP reading", icon: "heart.fill") { nav.go(.bp, role: session.role) }
-                    Chip(title: "To-do", icon: "checklist") { showTodoPrompt = true }
+                    FilterChip(title: "Update", icon: NoteKind.update.icon) { compose(.update) }
+                    FilterChip(title: "Question", icon: NoteKind.question.icon) { compose(.question) }
+                    FilterChip(title: "Fall", icon: NoteKind.fall.icon) { compose(.fall) }
+                    FilterChip(title: "BP reading", icon: "heart.fill") { nav.go(.bp, role: session.role) }
+                    FilterChip(title: "To-do", icon: "checklist") { showTodoPrompt = true }
                 }
+                .padding(.vertical, 4)
             }
         }
     }
@@ -185,24 +202,12 @@ struct TodayView: View {
         nav.go(.care, role: session.role)
     }
 
-    private func todoRow(_ todo: Todo) -> some View {
-        Card {
-            HStack(spacing: 14) {
-                Button {
-                    Task { await complete(todo) }
-                } label: {
-                    Image(systemName: "square")
-                        .fhFont(.big, weight: .bold)
-                        .foregroundStyle(FH.ink)
-                        .frame(width: FH.minTouch, height: FH.minTouch)
-                        .background(FH.secondary, in: RoundedRectangle(cornerRadius: 12))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Check off \(todo.text)")
-                Text(todo.text).fhFont(.base)
-                Spacer(minLength: 0)
-            }
-        }
+    private func birthdayLine(_ upcoming: Upcoming) -> AttributedString {
+        var name = AttributedString("\(upcoming.name)'s birthday")
+        name.font = FH.font(.big, weight: .bold, display: false, scale: 1)
+        let when = upcoming.daysUntil == 0 ? " is today!" : " \(Format.daysUntil(upcoming.daysUntil))"
+        let turning = upcoming.turning.map { " (turning \($0))" } ?? ""
+        return name + AttributedString(when + turning)
     }
 
     // MARK: - Data
@@ -230,14 +235,14 @@ struct TodayView: View {
 
     private func complete(_ todo: Todo) async {
         struct DoneIn: Encodable { var done: Bool }
-        // Optimistic: drop it from the list now, put it back if the server says no.
+        // Optimistic: drop it from the list now; on failure reload to match the server.
         data?.openTodos.removeAll { $0.id == todo.id }
         do {
             let _: Todo = try await APIClient.shared.post("/api/todos/\(todo.id)/done", DoneIn(done: true))
-            banners.confirm("Checked off ✓")
+            banners.confirm("Checked off")
         } catch {
-            banners.error(error.localizedDescription)
-            await load()   // put the screen back in step with the server
+            banners.error("Couldn't save. Please try again.")
+            await load()
         }
     }
 
@@ -251,7 +256,7 @@ struct TodayView: View {
             banners.confirm("Added to the list")
             await load()
         } catch {
-            banners.error(error.localizedDescription)
+            banners.error("Couldn't add the item. Please try again.")
         }
     }
 
@@ -260,32 +265,38 @@ struct TodayView: View {
     }
 }
 
-/// Appointment card: time, title · location, ride badge (Today + Schedule).
+/// Appointment row: chrome time chip, title over location, person chip, ride badge (Today + Schedule).
 struct AppointmentCard: View {
     var occurrence: Occurrence
-    var rideLabel: String = "Ride"
+    var people: [Person] = []
+
+    private var who: [Person] {
+        occurrence.forBoth ? people : people.filter { $0.id == occurrence.personId }
+    }
 
     var body: some View {
-        Card(tint: .appt) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(Format.time(occurrence.start))
-                    .fhFont(.base, weight: .bold)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(occurrence.title + (occurrence.location.map { " · \($0)" } ?? ""))
-                        .fhFont(.base)
+        Well {
+            HStack(alignment: .center, spacing: 14) {
+                Chip(text: Format.time(occurrence.start), display: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(occurrence.title).fhFont(.big, weight: .bold)
+                    if let location = occurrence.location, !location.isEmpty {
+                        Text(location).fhFont(.base).foregroundStyle(FH.inkSoft)
+                    }
                     if let notes = occurrence.notes, !notes.isEmpty {
-                        Text(notes).fhFont(.small).foregroundStyle(.secondary)
+                        Text(notes).fhFont(.small).foregroundStyle(FH.inkSoft)
                     }
                 }
                 Spacer(minLength: 0)
-                if occurrence.needsRide {
-                    Text("🚗 \(rideLabel)")
-                        .fhFont(.small, weight: .bold)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(FH.brand, in: Capsule())
-                        .accessibilityLabel("Needs a ride")
+            }
+            if !who.isEmpty || occurrence.needsRide {
+                HStack(spacing: 8) {
+                    ForEach(who) { person in
+                        PersonBadge(person: person)
+                    }
+                    if occurrence.needsRide {
+                        RideBadge()
+                    }
                 }
             }
         }

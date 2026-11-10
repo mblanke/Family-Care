@@ -380,15 +380,15 @@ struct RemovedOut: Codable { var removed: Int }
 /// Contact roles the server accepts (backend/app/models/contact.py CONTACT_ROLES).
 enum ContactRole {
     static let all: [(value: String, icon: String, label: String)] = [
-        ("doctor", "🩺", "Doctor"),
-        ("nurse", "🧑‍⚕️", "Nurse"),
-        ("hospital_ward", "🏥", "Hospital ward"),
-        ("social_worker", "🤝", "Social worker"),
-        ("physiotherapist", "🦿", "Physiotherapist"),
-        ("occupational_therapist", "🧰", "Occupational therapist"),
-        ("pharmacist", "💊", "Pharmacist"),
-        ("paramedics", "🚑", "Paramedics"),
-        ("other", "📇", "Contact"),
+        ("doctor", "stethoscope", "Doctor"),
+        ("nurse", "cross.fill", "Nurse"),
+        ("hospital_ward", "building.2.fill", "Hospital ward"),
+        ("social_worker", "person.2.fill", "Social worker"),
+        ("physiotherapist", "figure.strengthtraining.functional", "Physiotherapist"),
+        ("occupational_therapist", "figure.walk", "Occupational therapist"),
+        ("pharmacist", "pills.fill", "Pharmacist"),
+        ("paramedics", "cross.case.fill", "Paramedics"),
+        ("other", "person.fill", "Contact"),
     ]
 
     static func meta(_ role: String) -> (icon: String, label: String) {

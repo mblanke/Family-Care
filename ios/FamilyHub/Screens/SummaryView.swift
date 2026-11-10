@@ -21,24 +21,17 @@ struct SummaryView: View {
 
                     if let pdfURL {
                         ShareLink(item: pdfURL) {
-                            Label("Print / Share PDF", systemImage: "printer")
-                                .fhFont(.base, weight: .semibold)
+                            Label("Print or share PDF", systemImage: "printer.fill")
+                                .fhFont(.base, weight: .bold)
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity, minHeight: FH.minTouch)
-                                .background(FH.brand, in: RoundedRectangle(cornerRadius: 14))
+                                .metal(.brand)
                         }
                     }
                     if session.canEditSchedule {
-                        Button {
+                        BigButton(title: "Edit allergies and conditions", icon: "square.and.pencil", variant: .secondary) {
                             showProfile = true
-                        } label: {
-                            Label("Edit allergies, conditions, mobility", systemImage: "square.and.pencil")
-                                .fhFont(.base, weight: .semibold)
-                                .foregroundStyle(FH.ink)
-                                .frame(maxWidth: .infinity, minHeight: FH.minTouch)
-                                .background(FH.secondary, in: RoundedRectangle(cornerRadius: 14))
                         }
-                        .buttonStyle(.plain)
                     }
                 } else if loadFailed {
                     LoadFailedCard { await load() }
@@ -48,7 +41,7 @@ struct SummaryView: View {
             }
             .padding(16)
         }
-        .background(FH.canvas)
+        .groundBackground()
         .task { await people.load(); await load() }
         .refreshable { await load() }
         .onChange(of: people.selected?.id) { summary = nil; pdfURL = nil; Task { await load() } }
@@ -142,7 +135,7 @@ struct SummaryContent: View {
             block("Contacts") {
                 if summary.contacts.isEmpty { empty("None recorded.") }
                 ForEach(summary.contacts) { contact in
-                    text("\(contact.isEmergency ? "🚨 " : "")\(contact.name) (\(ContactRole.meta(contact.role).label)): \(contact.phone)")
+                    text("\(contact.isEmergency ? "Emergency: " : "")\(contact.name) (\(ContactRole.meta(contact.role).label)): \(contact.phone)")
                 }
             }
 
@@ -156,7 +149,7 @@ struct SummaryContent: View {
     private func block<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         if style == .screen {
             Card {
-                Text(title).fhFont(.base, weight: .bold).accessibilityAddTraits(.isHeader)
+                Text(title).fhFont(.base, weight: .bold).foregroundStyle(FH.inkSoft).accessibilityAddTraits(.isHeader)
                 content()
             }
         } else {
@@ -173,7 +166,7 @@ struct SummaryContent: View {
         if style == .screen {
             Text(value)
                 .fhFont(muted ? .small : .base, weight: bold ? .semibold : .regular)
-                .foregroundStyle(muted ? FH.mutedInk : FH.ink)
+                .foregroundStyle(muted ? FH.inkSoft : FH.ink)
         } else {
             Text(value)
                 .font(.system(size: muted ? 11 : 12, weight: bold ? .semibold : .regular))
@@ -277,11 +270,11 @@ struct ProfileSheet: View {
                 Section("Mobility") {
                     TextField("e.g. uses a walker, hearing aid in left ear", text: $mobility, axis: .vertical).lineLimit(1...5)
                 }
-                if let errorText {
-                    Text(errorText).foregroundStyle(FH.danger)
-                }
+                if let errorText { InlineError(text: errorText) }
             }
             .fhFont(.base)
+            .scrollContentBackground(.hidden)
+            .groundBackground()
             .navigationTitle(person?.name ?? "Details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

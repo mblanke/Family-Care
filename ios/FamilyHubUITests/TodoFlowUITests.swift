@@ -16,7 +16,7 @@ final class TodoFlowUITests: XCTestCase {
         app.launch()
 
         // Reach the To-do list (auto-tab needs an existing session; fall back to tapping).
-        let addField = app.textFields["Add something…"]
+        let addField = app.textFields["New to-do item"]
         if !addField.waitForExistence(timeout: 15) {
             app.tabBars.buttons["Lists"].tap()
             XCTAssertTrue(addField.waitForExistence(timeout: 10), "To-do list did not appear")
@@ -34,12 +34,12 @@ final class TodoFlowUITests: XCTestCase {
                       "New to-do did not appear in the list")
 
         // Check off
-        app.buttons["Check off \(itemText)"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Checked off ✓"].waitForExistence(timeout: 10),
+        app.buttons["Mark \(itemText) done"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Checked off"].waitForExistence(timeout: 10),
                       "Confirmation banner did not appear after check-off")
 
         // Delete (through the confirm dialog)
-        app.buttons["Remove \(itemText)"].firstMatch.tap()
+        app.buttons["Delete \(itemText)"].firstMatch.tap()
         let confirmRemove = app.buttons["Remove"].firstMatch
         XCTAssertTrue(confirmRemove.waitForExistence(timeout: 5), "Confirm dialog did not appear")
         confirmRemove.tap()

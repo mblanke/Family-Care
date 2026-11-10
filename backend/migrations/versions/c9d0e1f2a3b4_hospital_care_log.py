@@ -1,7 +1,7 @@
 """care log fields on notes, hospital stays, person profile
 
 Revision ID: c9d0e1f2a3b4
-Revises: b8c9d0e1f2a3
+Revises: b1c4e2f9a7d3
 Create Date: 2026-11-09 00:00:00
 """
 from typing import Sequence, Union
@@ -9,7 +9,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision: str = "c9d0e1f2a3b4"
-down_revision: Union[str, Sequence[str], None] = "b8c9d0e1f2a3"
+down_revision: Union[str, Sequence[str], None] = "b1c4e2f9a7d3"
 branch_labels = None
 depends_on = None
 

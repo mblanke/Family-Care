@@ -7,15 +7,16 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        // Body = Inter, Display = Space Grotesk (matches the TrueNorth family).
-        sans: ["Inter", "system-ui", "Segoe UI", "sans-serif"],
-        display: ["Space Grotesk", "Inter", "system-ui", "sans-serif"],
+        // Liquid metal, senior-first: Atkinson Hyperlegible body, Sora display.
+        sans: ['"Atkinson Hyperlegible"', "system-ui", "Segoe UI", "sans-serif"],
+        display: ["Sora", '"Atkinson Hyperlegible"', "system-ui", "sans-serif"],
       },
       fontSize: {
         // Large by design; scales with the rem-based .text-large toggle.
-        base: ["1.25rem", { lineHeight: "1.6" }], // 20px
-        big: ["1.75rem", { lineHeight: "1.4" }], // 28px
-        huge: ["2.5rem", { lineHeight: "1.15" }], // 40px (page/dashboard headings)
+        base: ["1.375rem", { lineHeight: "1.5" }], // 22px
+        big: ["1.875rem", { lineHeight: "1.4" }], // 30px
+        title: ["2rem", { lineHeight: "1.3" }], // 32px
+        huge: ["3rem", { lineHeight: "1.2" }], // 48px (page/dashboard headings)
       },
       colors: {
         // shadcn HSL token system (Bright Care palette) — see index.css :root.
@@ -67,15 +68,20 @@ export default {
         sm: "calc(var(--radius) - 8px)",
         "2xl": "calc(var(--radius) + 6px)",
         "3xl": "calc(var(--radius) + 14px)",
+        pill: "999px",
+        card: "28px",
+        square: "20px",
       },
       boxShadow: {
         // Soft, bright elevation scale (no harsh dark shadows).
-        card: "0 1px 3px rgb(17 20 24 / 0.06), 0 6px 18px rgb(17 20 24 / 0.06)",
-        lift: "0 4px 10px rgb(17 20 24 / 0.08), 0 16px 32px rgb(17 20 24 / 0.10)",
+        card: "inset 0 1px 0 rgba(255,255,255,.95), 0 14px 34px rgba(15,23,32,.10)",
+        lift: "inset 0 1px 0 rgba(255,255,255,.95), 0 14px 34px rgba(15,23,32,.10)",
+        chrome: "inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(15,23,32,.10), 0 4px 12px rgba(15,23,32,.10)",
+        dialog: "inset 0 1px 0 rgba(255,255,255,1), 0 40px 90px rgba(15,23,32,.35)",
         focus: "0 0 0 4px hsl(var(--ring) / 0.30)",
       },
-      minWidth: { touch: "60px" },
-      minHeight: { touch: "60px" },
+      minWidth: { touch: "64px" },
+      minHeight: { touch: "64px" },
       spacing: { touch: "12px" },
       keyframes: {
         "accordion-down": {

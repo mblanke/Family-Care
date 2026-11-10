@@ -8,7 +8,6 @@ struct ContactsView: View {
     @State private var showAdd = false
     @State private var editing: Contact?
     @State private var pendingDelete: Contact?
-    @State private var loadFailed = false
 
     private var emergency: [Contact] { contacts.filter(\.isEmergency) }
     private var regular: [Contact] { contacts.filter { !$0.isEmergency } }
@@ -16,24 +15,31 @@ struct ContactsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                ScreenHeading(text: "Contacts")
+
                 if !emergency.isEmpty {
-                    Text("🚨 Emergency").fhFont(.base, weight: .bold)
-                    ForEach(emergency) { card($0) }
+                    Card(title: "Emergency", icon: "exclamationmark.triangle.fill") {
+                        ForEach(emergency) { contact in
+                            Well { contactBody(contact) }
+                        }
+                    }
+                    .overlay(RoundedRectangle(cornerRadius: FH.cardRadius, style: .continuous)
+                                .strokeBorder(FH.danger.opacity(0.4), lineWidth: 2))
                 }
-                ForEach(regular) { card($0) }
-                if loadFailed {
-                    LoadFailedCard { await load() }
-                } else if contacts.isEmpty {
-                    Card { Text("No contacts yet.").fhFont(.base) }
+                ForEach(regular) { contact in
+                    Card { contactBody(contact) }
+                }
+                if contacts.isEmpty {
+                    Card { Text("No contacts yet.").fhFont(.big).foregroundStyle(FH.inkSoft) }
                 }
 
                 if session.canEditSchedule {
-                    BigButton(title: "Add contact", icon: "plus") { showAdd = true }
+                    BigButton(title: "Add a contact", icon: "plus") { showAdd = true }
                 }
             }
             .padding(16)
         }
-        .background(FH.canvas)
+        .groundBackground()
         .task { await load() }
         .refreshable { await load() }
         .sheet(isPresented: $showAdd) {
@@ -53,83 +59,75 @@ struct ContactsView: View {
         }
     }
 
-    private func card(_ contact: Contact) -> some View {
+    @ViewBuilder
+    private func contactBody(_ contact: Contact) -> some View {
         let meta = ContactRole.meta(contact.role)
         let who = people.name(contact.personId)
-        return Card {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(contact.name).fhFont(.base, weight: .bold)
-                    Text("\(meta.icon) \(meta.label)" + (who.isEmpty ? "" : " · for \(who)"))
-                        .fhFont(.small).foregroundStyle(.secondary)
-                    if let notes = contact.notes, !notes.isEmpty {
-                        Text(notes).fhFont(.small).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 0)
-                if session.canEditSchedule {
-                    Button {
-                        editing = contact
-                    } label: {
-                        Image(systemName: "square.and.pencil")
-                            .fhFont(.base)
-                            .foregroundStyle(FH.brand)
-                            .frame(width: FH.minTouch, height: FH.minTouch)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Edit \(contact.name)")
-                    Button {
-                        pendingDelete = contact
-                    } label: {
-                        Image(systemName: "trash")
-                            .fhFont(.base)
-                            .foregroundStyle(FH.danger)
-                            .frame(width: FH.minTouch, height: FH.minTouch)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Remove \(contact.name)")
-                }
-            }
+        HStack(alignment: .center, spacing: 12) {
+            Text(contact.name).fhFont(.big, weight: .bold)
+            Spacer(minLength: 0)
+            Chip(text: meta.label, systemImage: meta.icon)
+        }
+        if !who.isEmpty {
+            Text("For \(who)").fhFont(.small, weight: .bold).foregroundStyle(FH.inkSoft)
+        }
+        if let notes = contact.notes, !notes.isEmpty {
+            Text(notes).fhFont(.base).foregroundStyle(FH.inkSoft)
+        }
 
-            BigButton(title: "📞 Call \(contact.name)", icon: nil) {
-                if let url = URL(string: "tel:\(Format.dialable(contact.phone))") {
+        BigButton(title: "Call \(contact.name)", icon: "phone.fill", variant: .confirm) {
+            if let url = URL(string: "tel:\(Format.dialable(contact.phone))") {
+                UIApplication.shared.open(url)
+            }
+        }
+        .accessibilityLabel("Call \(contact.name)")
+
+        if let address = contact.address, !address.isEmpty {
+            Button {
+                let encoded = address.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? address
+                if let url = URL(string: "https://maps.apple.com/?q=\(encoded)") {
                     UIApplication.shared.open(url)
                 }
+            } label: {
+                Label(address, systemImage: "mappin.and.ellipse")
+                    .fhFont(.base)
+                    .underline()
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
+            .buttonStyle(.plain)
+            .foregroundStyle(FH.brandDark)
+        }
 
-            if let address = contact.address, !address.isEmpty {
-                Button {
-                    let encoded = address.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? address
-                    if let url = URL(string: "https://maps.apple.com/?q=\(encoded)") {
-                        UIApplication.shared.open(url)
-                    }
-                } label: {
-                    Label(address, systemImage: "map")
-                        .fhFont(.small)
-                        .frame(maxWidth: .infinity, minHeight: FH.minTouch, alignment: .leading)
+        if session.canEditSchedule {
+            HStack(spacing: 12) {
+                BigButton(title: "Edit", icon: "square.and.pencil", variant: .secondary, fullWidth: false) {
+                    editing = contact
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(FH.brand)
+                .accessibilityLabel("Edit \(contact.name)")
+                BigButton(title: "Remove", icon: "trash", variant: .secondary, fullWidth: false) {
+                    pendingDelete = contact
+                }
+                .accessibilityLabel("Remove \(contact.name)")
             }
         }
     }
 
     private func load() async {
         await people.load()
-        do {
-            contacts = try await APIClient.shared.get("/api/contacts")
-            loadFailed = false
-        } catch {
-            loadFailed = contacts.isEmpty
+        if let list: [Contact] = try? await APIClient.shared.get("/api/contacts") {
+            contacts = list
+        } else if contacts.isEmpty {
+            banners.error("Couldn't load the contacts. Please try again.")
         }
     }
 
     private func remove(_ contact: Contact) async {
         do {
             let _: OkOut = try await APIClient.shared.delete("/api/contacts/\(contact.id)")
+            banners.confirm("Contact removed")
             await load()
         } catch {
-            banners.error(error.localizedDescription)
+            banners.error("Couldn't remove the contact. Please try again.")
         }
     }
 }
@@ -154,7 +152,7 @@ struct ContactFormSheet: View {
         NavigationStack {
             Form {
                 TextField("Name", text: $name)
-                Picker("Role", selection: $role) {
+                Picker("Who they are", selection: $role) {
                     ForEach(ContactRole.all, id: \.value) { option in
                         Text(option.value == "other" ? "Other" : option.label).tag(option.value)
                     }
@@ -168,13 +166,13 @@ struct ContactFormSheet: View {
                 TextField("Phone", text: $phone).keyboardType(.phonePad)
                 TextField("Address (optional)", text: $address)
                 TextField("Notes (optional)", text: $notes)
-                Toggle("🚨 Emergency contact", isOn: $isEmergency)
-                if let errorText {
-                    Text(errorText).foregroundStyle(FH.danger)
-                }
+                Toggle("Show at the top as an emergency number", isOn: $isEmergency).tint(FH.brand)
+                if let errorText { InlineError(text: errorText) }
             }
             .fhFont(.base)
-            .navigationTitle(existing == nil ? "Add contact" : "Edit contact")
+            .scrollContentBackground(.hidden)
+            .groundBackground()
+            .navigationTitle(existing == nil ? "Add a contact" : "Edit contact")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -207,15 +205,15 @@ struct ContactFormSheet: View {
                                  personId: personId, isEmergency: isEmergency)
             if let existing {
                 let _: Contact = try await APIClient.shared.put("/api/contacts/\(existing.id)", body)
-                banners.confirm("Saved \(name)")
+                banners.confirm("Contact saved")
             } else {
                 let _: Contact = try await APIClient.shared.post("/api/contacts", body)
-                banners.confirm("Added \(name)")
+                banners.confirm("Contact added")
             }
             await onSaved()
             dismiss()
         } catch {
-            errorText = error.localizedDescription
+            errorText = "Couldn't save the contact. Please try again."
         }
     }
 }

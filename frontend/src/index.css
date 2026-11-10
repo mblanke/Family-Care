@@ -4,45 +4,46 @@
 
 @layer base {
   :root {
-    /* ---- Daylight Board palette (shadcn HSL token convention) ----
-       Cool sky-tinted ground; domains own a tint family (recognition before
-       reading), and the Next-up hero tracks the real time of day. */
-    --background: 197 33% 95%; /* pale sky canvas */
-    --foreground: 215 19% 11%; /* near-black ink, AA on white */
+    /* ---- Liquid metal palette (shadcn HSL token convention) ----
+       Platinum ground, glass cards, chrome secondary controls, teal metal actions.
+       Values are the redesign's hex tokens expressed as HSL so every shadcn
+       component and domain tint keeps working. */
+    --background: 218 19% 92%; /* #e6e9ee platinum (flat fallback under .ground) */
+    --foreground: 212 36% 9%; /* #0f1720 ink, 16:1 on glass */
 
-    --card: 0 0% 100%; /* pure-white surfaces */
-    --card-foreground: 215 19% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 212 36% 9%;
     --popover: 0 0% 100%;
-    --popover-foreground: 215 19% 11%;
+    --popover-foreground: 212 36% 9%;
 
-    --primary: 193 84% 30%; /* confident teal (brand/action) — AA white text */
+    --primary: 193 82% 31%; /* #0e7490 teal metal — AA white text */
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 199 26% 92%; /* soft cool neutral for secondary buttons */
-    --secondary-foreground: 215 19% 14%;
+    --secondary: 214 16% 88%; /* chrome mid-tone for flat secondary surfaces */
+    --secondary-foreground: 212 36% 9%;
 
-    --muted: 199 26% 92%;
-    --muted-foreground: 215 12% 38%; /* readable gray, AA on white & muted */
+    --muted: 214 16% 90%;
+    --muted-foreground: 211 16% 28%; /* #3b4652 ink-soft, 8:1 on glass */
 
-    --accent: 199 28% 89%; /* subtle hover surface (shadcn ghost/hover) */
-    --accent-foreground: 215 19% 14%;
+    --accent: 214 18% 86%;
+    --accent-foreground: 212 36% 9%;
 
     --highlight: 22 92% 52%; /* warm amber/coral — sparing highlights */
     --highlight-foreground: 0 0% 100%;
 
-    --confirm: 142 64% 30%; /* success green (icon + text, never alone) */
+    --confirm: 137 66% 30%; /* #1a7f37 success green (icon + text, never alone) */
     --confirm-foreground: 0 0% 100%;
 
-    --destructive: 0 72% 42%; /* clear danger red */
+    --destructive: 3 71% 41%; /* #b3261e clear danger red */
     --destructive-foreground: 0 0% 100%;
 
-    --border: 199 26% 85%; /* soft cool border */
-    --input: 199 22% 82%;
-    --ring: 193 88% 38%; /* visible focus ring (brand-tinted) */
+    --border: 214 14% 80%; /* glass edge */
+    --input: 212 14% 66%;
+    --ring: 193 82% 31%; /* focus ring in brand teal */
 
     /* Person identity tokens (always paired with the name) */
-    --dad: 216 88% 52%;
-    --mom: 265 90% 70%;
+    --dad: 216 84% 52%; /* #1f6feb */
+    --mom: 259 83% 65%; /* #8a5cf0 — darkened to hold contrast on glass */
 
     /* Domain tints: bg / border / ink triplets. Colour is always paired with
        an icon + label — the tint is for recognition, never the only signal. */
@@ -64,7 +65,7 @@
     --tint-note-border: 265 35% 85%;
     --tint-note-ink: 265 42% 42%;
 
-    --radius: 1rem; /* friendly, rounded 2026 shape */
+    --radius: 1.375rem; /* rounded-2xl = 28px cards, as in the redesign */
   }
 
   /* ---- Bright Care, night (token-level dark mode; next-themes stamps .dark) ----
@@ -145,6 +146,16 @@
   body {
     @apply bg-background text-foreground font-sans text-base antialiased;
     margin: 0;
+    min-height: 100vh;
+    /* Platinum ground: two soft highlights over a diagonal sheen. */
+    background-image:
+      radial-gradient(1100px 600px at 15% -10%, rgba(255,255,255,.95), rgba(255,255,255,0) 60%),
+      radial-gradient(900px 600px at 110% 105%, rgba(14,116,144,.16), rgba(14,116,144,0) 60%),
+      linear-gradient(160deg, #f5f7fa 0%, #e2e6ec 42%, #f1f3f6 68%, #d9dfe6 100%);
+    background-attachment: fixed;
+  }
+  .dark body {
+    background-image: none; /* night keeps the flat slate tokens */
   }
 
   h1,
@@ -161,8 +172,8 @@
 
   /* Visible, branded keyboard focus everywhere. */
   :focus-visible {
-    outline: 3px solid hsl(var(--ring));
-    outline-offset: 3px;
+    outline: 4px solid hsl(var(--ring));
+    outline-offset: 2px;
     border-radius: 4px;
   }
 
@@ -180,6 +191,78 @@
 }
 
 @layer components {
+  /* ---- Liquid metal surfaces (light). Night falls back to the flat tokens below. ---- */
+  /* Glass card */
+  .glass {
+    background: linear-gradient(180deg, rgba(255,255,255,.94), rgba(255,255,255,.80));
+    border: 1px solid rgba(15,23,32,.16);
+    box-shadow: theme("boxShadow.lift");
+  }
+  /* Inset well inside a glass card (list rows, appointment rows) */
+  .well {
+    background: rgba(255,255,255,.7);
+    border: 1px solid rgba(15,23,32,.12);
+  }
+  /* Chrome: secondary buttons, segmented trays, chips */
+  .chrome {
+    background: linear-gradient(135deg, #ffffff 0%, #d7dde5 44%, #f2f4f7 58%, #c6ced8 100%);
+    border: 1px solid rgba(15,23,32,.24);
+    box-shadow: theme("boxShadow.chrome");
+    color: #0f1720;
+  }
+  /* Metal fills for actions. White text stays >= 4.5:1 on every band. */
+  .btn-primary {
+    background: linear-gradient(180deg, #0f7f9d 0%, #0e7490 30%, #0a5570 100%);
+    color: #fff;
+    border: 1px solid #084b5e;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.42), 0 8px 20px rgba(10,85,112,.30);
+  }
+  .btn-confirm {
+    background: linear-gradient(180deg, #22883f 0%, #1a7f37 30%, #145f2a 100%);
+    color: #fff;
+    border: 1px solid #0f4f22;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.40), 0 8px 20px rgba(26,127,55,.28);
+  }
+  .btn-danger {
+    background: linear-gradient(180deg, #c4362c 0%, #b3261e 30%, #8d1d17 100%);
+    color: #fff;
+    border: 1px solid #6e1511;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 8px 20px rgba(179,38,30,.28);
+  }
+  /* Text inputs and selects */
+  .field {
+    background: linear-gradient(180deg, #ffffff, #f4f6f8);
+    border: 2px solid rgba(15,23,32,.35);
+    box-shadow: inset 0 2px 4px rgba(15,23,32,.08);
+    color: #0f1720;
+  }
+  .field::placeholder { color: #5b6773; }
+  /* Modal surface */
+  .dialog {
+    background: linear-gradient(180deg, #ffffff, #f3f5f8);
+    border: 1px solid rgba(15,23,32,.2);
+    box-shadow: theme("boxShadow.dialog");
+  }
+  .dark .glass, .dark .dialog {
+    background: hsl(var(--card));
+    border-color: hsl(var(--border));
+    box-shadow: none;
+  }
+  .dark .well { background: hsl(var(--muted)); border-color: hsl(var(--border)); }
+  .dark .chrome {
+    background: hsl(var(--secondary));
+    border-color: hsl(var(--border));
+    box-shadow: none;
+    color: hsl(var(--secondary-foreground));
+  }
+  .dark .field {
+    background: hsl(var(--card));
+    border-color: hsl(var(--input));
+    box-shadow: none;
+    color: hsl(var(--foreground));
+  }
+  .dark .field::placeholder { color: hsl(var(--muted-foreground)); }
+
   /* The Daylight hero: the Next-up card wears the sky for the current part of
      day — sunrise, clear noon, dusk, night. Orientation, not decoration. */
   .hero-morning {
