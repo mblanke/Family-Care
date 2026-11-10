@@ -2,6 +2,18 @@
 
 Handoff notes between machines (Windows, Mac, Atlas). Newest entry first. No secrets.
 
+## 2026-11-09 21:30 EST — Mac (guapo) — 1.2 installed and signed in on Marc-Andre's phone
+
+- App Store Connect: the app is named "Family Care" (Apple ID 6791576079). `FamilyCare-Test Group` (internal) had
+  0 testers, which is why no build ever showed in TestFlight; Marc-Andre's account was added. Parents / other
+  family still need adding (team user first, then the group).
+- First sign-in failed with "Couldn't reach the server": the default address `https://atlas.tail8d54ec.ts.net`
+  needs Tailscale on the phone. Server was up and had logged no attempt. He is now signed in (Tailscale on, or
+  `https://family.guapo613.beer` typed in; not confirmed which).
+- Idea, not done: make the public address the default or a fallback in the next build.
+- Still open: rotate admin password (`family-hub#101`), GitHub push blocked on private data, auto-updater off,
+  branch not pushed anywhere, no walk-through of the hospital screens on the real phone reported yet.
+
 ## 2026-11-09 21:11 EST — Mac (guapo) — iOS 1.2 uploaded to TestFlight
 
 - `xcodebuild -exportArchive` reported "Upload succeeded": FamilyHub **1.2 (202611092107)**, bundle id
