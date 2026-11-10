@@ -1,107 +1,126 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Trash2, Plus, ListChecks } from "lucide-react";
 import { api } from "../api/client";
+import { keys, useApiMutation } from "@/api/hooks";
 import type { Todo } from "../api/types";
-import { Button } from "../components/Button";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { EmptyState } from "@/components/EmptyState";
+import { ErrorState, ListSkeleton } from "@/components/QueryState";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { Confirmation } from "../components/Confirmation";
-import { ErrorBanner } from "../components/ErrorBanner";
+import { cn } from "@/lib/utils";
 
-// Hoisted to module scope — not inside render — to avoid remount/focus churn
-function Row({ t, onToggle, onDelete }:
-  { t: Todo; onToggle: (t: Todo) => void; onDelete: (t: Todo) => void }) {
+function Row({ t, onToggle, onDelete }: { t: Todo; onToggle: (t: Todo) => void; onDelete: (t: Todo) => void }) {
   return (
-    <li className="flex items-center gap-4 border-4 rounded-2xl p-4">
-      <button
-        onClick={() => onToggle(t)}
-        aria-label={t.done ? "Uncheck" : "Check"}
-        className={`w-14 h-14 rounded-xl border-4 flex items-center justify-center text-huge
-                    ${t.done ? "bg-confirm text-paper" : ""} transition-transform active:scale-90`}
-      >
-        {t.done ? "✓" : ""}
-      </button>
-      <span className={`flex-1 text-big ${t.done ? "line-through" : ""}`}>{t.text}</span>
-      <button onClick={() => onDelete(t)} aria-label="Delete" className="min-h-touch px-4 text-big">🗑</button>
+    <li>
+      <Card className="flex items-center gap-4 p-4">
+        {/* Whole row toggles — a generous tap target, not just the checkbox. */}
+        <label className="flex flex-1 cursor-pointer items-center gap-4">
+          <Checkbox
+            checked={t.done}
+            onCheckedChange={() => onToggle(t)}
+            aria-label={t.done ? `Mark "${t.text}" not done` : `Mark "${t.text}" done`}
+          />
+          <span className={cn("text-big", t.done && "text-muted-foreground line-through")}>{t.text}</span>
+        </label>
+        <Button variant="ghost" size="icon" onClick={() => onDelete(t)} aria-label={`Remove "${t.text}"`}>
+          <Trash2 />
+        </Button>
+      </Card>
     </li>
   );
 }
 
 export function TodoScreen() {
-  const [items, setItems] = useState<Todo[]>([]);
   const [text, setText] = useState("");
-  const [ack, setAck] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<Todo | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data: items, isLoading, isError, refetch } = useQuery({
+    queryKey: keys.todos,
+    queryFn: () => api.get<Todo[]>("/api/todos"),
+  });
 
-  function load() {
-    api.get<Todo[]>("/api/todos")
-      .then(setItems)
-      .catch((err) => console.error("Failed to load todos:", err));
-  }
-  useEffect(() => { load(); }, []);
+  const add = useApiMutation((t: string) => api.post("/api/todos", { text: t }), {
+    success: "Added to the list",
+    invalidate: [keys.todos],
+    onDone: () => setText(""),
+  });
+  // Optimistic: the row moves between Open/Done instantly; rollback on failure.
+  const toggle = useApiMutation<Todo, Todo[]>((t) => api.post(`/api/todos/${t.id}/done`, { done: !t.done }), {
+    invalidate: [keys.todos],
+    optimistic: {
+      key: keys.todos,
+      update: (old, t) => old.map((x) => (x.id === t.id ? { ...x, done: !t.done } : x)),
+    },
+  });
+  const remove = useApiMutation((t: Todo) => api.delete(`/api/todos/${t.id}`), {
+    success: "Removed",
+    invalidate: [keys.todos],
+    onDone: () => setToDelete(null),
+  });
 
-  async function add() {
-    if (!text.trim()) return;
-    try {
-      await api.post("/api/todos", { text: text.trim() });
-      setText("");
-      setAck("Added to the list");
-      load();
-    } catch {
-      setError("Couldn't add item — please try again.");
-    }
-  }
-
-  async function toggle(t: Todo) {
-    try {
-      await api.post(`/api/todos/${t.id}/done`, { done: !t.done });
-      if (!t.done) setAck("Checked off ✓");
-      load();
-    } catch {
-      setError("Couldn't save — please try again.");
-    }
+  function submit() {
+    const v = text.trim();
+    if (v) add.mutate(v);
   }
 
-  async function remove(t: Todo) {
-    setToDelete(null);
-    try {
-      await api.delete(`/api/todos/${t.id}`);
-      load();
-    } catch {
-      setError("Couldn't delete item — please try again.");
-    }
-  }
-
-  const open = items.filter(i => !i.done);
-  const done = items.filter(i => i.done);
+  const open = items?.filter((i) => !i.done) ?? [];
+  const done = items?.filter((i) => i.done) ?? [];
 
   return (
-    <div className="p-6 flex flex-col gap-6">
-      {ack && <Confirmation message={ack} onDone={() => setAck(null)} />}
-      {error && <ErrorBanner message={error} onDone={() => setError(null)} />}
+    <div className="flex flex-col gap-6 p-6">
+      <h2 className="font-display text-huge font-bold">To-do</h2>
+
       <div className="flex gap-touch">
-        <input
-          className="flex-1 text-big p-4 border-4 rounded-xl"
+        <Input
+          className="flex-1"
           placeholder="Add an item"
           value={text}
-          onChange={e => setText(e.target.value)}
-          onKeyDown={e => e.key === "Enter" && add()}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && submit()}
           aria-label="New to-do item"
         />
-        <Button onClick={add} icon={<span aria-hidden>＋</span>}>Add</Button>
+        <Button onClick={submit} disabled={add.isPending}>
+          <Plus /> Add
+        </Button>
       </div>
-      <ul className="flex flex-col gap-3">
-        {open.map(t => <Row key={t.id} t={t} onToggle={toggle} onDelete={setToDelete} />)}
-      </ul>
-      <h3 className="text-big font-bold mt-4">Done</h3>
-      <ul className="flex flex-col gap-3 opacity-70">
-        {done.map(t => <Row key={t.id} t={t} onToggle={toggle} onDelete={setToDelete} />)}
-      </ul>
+
+      {isLoading ? (
+        <ListSkeleton />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
+      ) : open.length === 0 && done.length === 0 ? (
+        <EmptyState icon={ListChecks} title="Nothing on the list" hint="Add the first item above." />
+      ) : (
+        <>
+          <ul className="flex flex-col gap-3">
+            {open.map((t) => (
+              <Row key={t.id} t={t} onToggle={toggle.mutate} onDelete={setToDelete} />
+            ))}
+            {open.length === 0 && <p className="text-base text-muted-foreground">All caught up. </p>}
+          </ul>
+
+          {done.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <h3 className="font-display text-big font-bold">Done</h3>
+              <ul className="flex flex-col gap-3 opacity-70">
+                {done.map((t) => (
+                  <Row key={t.id} t={t} onToggle={toggle.mutate} onDelete={setToDelete} />
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+
       <ConfirmDialog
         open={!!toDelete}
         title="Remove this item?"
         body={toDelete?.text}
         confirmLabel="Remove"
-        onConfirm={() => toDelete && remove(toDelete)}
+        onConfirm={() => toDelete && remove.mutate(toDelete)}
         onCancel={() => setToDelete(null)}
       />
     </div>

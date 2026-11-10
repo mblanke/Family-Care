@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { renderWithClient as render, screen, waitFor } from "../test/utils";
 import { Contacts } from "./Contacts";
 import { api } from "../api/client";
 import * as auth from "../lib/auth";

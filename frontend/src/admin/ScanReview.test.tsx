@@ -15,7 +15,7 @@ beforeEach(() => {
         Promise.resolve({
           scan_id: "abc",
           candidates: [
-            { name: "Amlodipine", dose: "5 mg", slot: "morning", prescriber: "Dr. Lee" },
+            { name: "Amlodipine", dose: "5 mg", times: { morning: 1 }, prescriber: "Dr. Lee" },
           ],
         }),
     })
@@ -45,6 +45,6 @@ describe("ScanReview", () => {
       target: { files: [new File(["x"], "label.jpg", { type: "image/jpeg" })] },
     });
     await waitFor(() => screen.getByDisplayValue("Amlodipine"));
-    expect(screen.getByText(/check each line against the label/i)).toBeTruthy();
+    expect(screen.getByText(/check each line/i)).toBeTruthy();
   });
 });

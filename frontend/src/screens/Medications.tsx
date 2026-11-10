@@ -1,22 +1,38 @@
-import { useEffect, useState } from "react";
+import { useState, useEffect, Fragment, lazy, Suspense } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, NotebookPen, Pill, RotateCcw } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { usePersonPicker } from "../lib/personPicker";
-import { Button } from "../components/Button";
-import { ScanReview } from "../admin/ScanReview";
+import { keys, useApiMutation, useAppConfig } from "@/api/hooks";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/EmptyState";
+import { ErrorState } from "@/components/QueryState";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PillboxToday } from "@/components/PillboxToday";
+import { DoseChangeDialog, StopMedDialog, MedNoteDialog } from "@/components/MedDialogs";
+import { SLOTS, QTY_OPTIONS, fmtQty } from "@/lib/med";
+
+// Admin-only scan flow loads on demand (below the fold, never needed by parents).
+const ScanReview = lazy(() => import("../admin/ScanReview").then((m) => ({ default: m.ScanReview })));
+import type { MedPickup } from "../api/types";
 
 interface Med {
   id: number;
   name: string;
   dose: string;
   slot: string;
+  times: Record<string, number>; // slot key -> quantity
   purpose: string | null;
   prescriber: string | null;
   prn: boolean;
   active: boolean;
   pack_pickup: string | null;
 }
-
 interface Change {
   id: number;
   change_type: string;
@@ -26,58 +42,13 @@ interface Change {
   medication_id: number | null;
 }
 
-const SLOTS: [string, string][] = [
-  ["morning", "Morning"],
-  ["noon", "Noon"],
-  ["evening", "Evening"],
-  ["bedtime", "Bedtime"],
-];
-
 const EMPTY_FORM = { name: "", dose: "", slot: "morning", purpose: "", prescriber: "", reason: "" };
-
-function MedCard({
-  med,
-  isAdmin,
-  onChangeDose,
-  onStop,
-}: {
-  med: Med;
-  isAdmin: boolean;
-  onChangeDose: (m: Med) => void;
-  onStop: (m: Med) => void;
-}) {
-  return (
-    <div className="border-4 rounded-2xl p-4 mb-2">
-      <p className="text-big font-semibold">
-        <span>{med.name}</span>{" — "}<span>{med.dose}</span>{med.prn ? " (as needed)" : ""}
-      </p>
-      {med.purpose && <p className="text-base">For: {med.purpose}</p>}
-      {med.prescriber && <p className="text-base">Prescriber: {med.prescriber}</p>}
-      {isAdmin && (
-        <div className="flex gap-touch mt-2">
-          <button
-            onClick={() => onChangeDose(med)}
-            className="min-h-touch px-4 border-4 rounded-xl text-base"
-          >
-            Change dose
-          </button>
-          <button
-            onClick={() => onStop(med)}
-            className="min-h-touch px-4 border-4 rounded-xl text-base"
-          >
-            Stop
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
 
 function HistoryItem({ entry }: { entry: Change }) {
   return (
-    <li className="border-l-4 pl-3 text-base">
+    <li className="border-l-4 border-border pl-3 text-base">
       <span className="font-semibold">{entry.recorded_at.slice(0, 10)}</span> — {entry.summary}
-      {entry.reason ? <span className="italic"> ({entry.reason})</span> : ""}
+      {entry.reason ? <span className="italic text-muted-foreground"> ({entry.reason})</span> : ""}
     </li>
   );
 }
@@ -86,176 +57,369 @@ export function Medications() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const { selected, picker } = usePersonPicker();
-  const [regimen, setRegimen] = useState<Med[]>([]);
-  const [history, setHistory] = useState<Change[]>([]);
+  const { data: appConfig } = useAppConfig();
+  const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
-  const [error, setError] = useState<string | null>(null);
 
-  function load(pid: number) {
-    api
-      .get<{ regimen: Med[]; history: Change[] }>(`/api/people/${pid}/medications`)
-      .then(r => { setRegimen(r.regimen); setHistory(r.history); })
-      .catch(() => { /* network failure: keep existing data */ });
-  }
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: keys.medications(selected ?? -1),
+    queryFn: () => api.get<{ regimen: Med[]; history: Change[] }>(`/api/people/${selected}/medications`),
+    enabled: selected != null,
+  });
+  const regimen = data?.regimen ?? [];
+  const history = data?.history ?? [];
 
+  // Pack pickup schedule state (admin only)
+  const [pickupCadence, setPickupCadence] = useState<"weekly" | "biweekly" | "monthly">("monthly");
+  const [pickupDate, setPickupDate] = useState("");
+
+  const { data: pickups } = useQuery({
+    queryKey: keys.medPickups,
+    queryFn: () => api.get<MedPickup[]>("/api/med-pickups"),
+    enabled: isAdmin,
+  });
+
+  // Prefill form whenever selected person or loaded pickups change
   useEffect(() => {
-    if (selected != null) load(selected);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected]);
+    if (!pickups || selected == null) return;
+    const row = pickups.find((p) => p.person_id === selected);
+    if (row) {
+      setPickupCadence(row.cadence);
+      setPickupDate(row.next_pickup ?? "");
+    } else {
+      setPickupCadence("monthly");
+      setPickupDate("");
+    }
+  }, [pickups, selected]);
 
-  async function addMed() {
-    if (selected == null) return;
-    try {
-      await api.post(`/api/people/${selected}/medications`, {
+  const savePickup = useApiMutation(
+    () => api.put(`/api/people/${selected}/med-pickup`, { cadence: pickupCadence, next_pickup: pickupDate }),
+    { success: "Pickup schedule saved", invalidate: [keys.medPickups, keys.today] },
+  );
+
+  const refresh = () => qc.invalidateQueries({ queryKey: ["medications"] });
+
+  const addMed = useApiMutation(
+    () =>
+      api.post(`/api/people/${selected}/medications`, {
         name: form.name,
         dose: form.dose,
         slot: form.slot,
         purpose: form.purpose || null,
         prescriber: form.prescriber || null,
         reason: form.reason || null,
-      });
-      setForm(EMPTY_FORM);
-      setAdding(false);
-      setError(null);
-      load(selected);
-    } catch {
-      setError("Could not save — please try again.");
-    }
+      }),
+    { success: "Medication added", invalidate: [["medications"]], onDone: () => { setForm(EMPTY_FORM); setAdding(false); } },
+  );
+
+  // Pillbox grid: set how many of a med are taken at each time, and resume a stopped med.
+  const setTimes = useApiMutation(
+    (v: { id: number; times: Record<string, number> }) =>
+      api.put(`/api/medications/${v.id}/times`, { times: v.times }),
+    { invalidate: [["medications"]] },
+  );
+  const resumeMed = useApiMutation((id: number) => api.post(`/api/medications/${id}/resume`), {
+    success: "Medication resumed",
+    invalidate: [["medications"]],
+  });
+  function setQty(m: Med, slot: string, qty: number) {
+    const next = { ...m.times };
+    if (qty > 0) next[slot] = qty;
+    else delete next[slot];
+    setTimes.mutate({ id: m.id, times: next });
   }
 
-  async function changeDose(m: Med) {
-    const nd = prompt(
-      `New dose for ${m.name} (current: ${m.dose}).\nThis value is recorded verbatim — the app does not check doses.`
-    );
-    if (!nd) return;
-    const reason = prompt("Reason (optional, e.g. 'Dr. Lee reduced')") || null;
-    try {
-      await api.post(`/api/medications/${m.id}/dose`, { new_dose: nd, reason });
-      if (selected != null) load(selected);
-    } catch {
-      setError("Could not save dose change — please try again.");
-    }
-  }
+  // Dose/stop/note dialogs — values are recorded verbatim (the app never
+  // validates clinical content), but entry now happens in proper dialogs.
+  const [doseMed, setDoseMed] = useState<Med | null>(null);
+  const [stopTarget, setStopTarget] = useState<Med | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
 
-  async function stopMed(m: Med) {
-    const reason = prompt(`Stop ${m.name}? Reason (optional)`) || null;
-    try {
-      await api.post(`/api/medications/${m.id}/stop`, { reason });
-      if (selected != null) load(selected);
-    } catch {
-      setError("Could not stop medication — please try again.");
-    }
-  }
+  const changeDose = useApiMutation(
+    (v: { id: number; new_dose: string; reason: string | null }) =>
+      api.post(`/api/medications/${v.id}/dose`, { new_dose: v.new_dose, reason: v.reason }),
+    { success: "Dose change recorded", invalidate: [["medications"]], onDone: () => setDoseMed(null) },
+  );
+  const stopMed = useApiMutation(
+    (v: { id: number; reason: string | null }) => api.post(`/api/medications/${v.id}/stop`, { reason: v.reason }),
+    { success: "Medication stopped", invalidate: [["medications"]], onDone: () => setStopTarget(null) },
+  );
+  const addNote = useApiMutation(
+    (summary: string) => api.post(`/api/people/${selected}/medications/note`, { summary }),
+    { success: "Note added", invalidate: [["medications"]], onDone: () => setNoteOpen(false) },
+  );
 
-  async function addNote() {
-    if (selected == null) return;
-    const summary = window.prompt("Add a note to the medication history (recorded verbatim):");
-    if (!summary) return;
-    try {
-      await api.post(`/api/people/${selected}/medications/note`, { summary });
-      load(selected);
-    } catch {
-      setError("Could not save note — please try again.");
-    }
-  }
+  const activeMeds = regimen.filter((m) => m.active);
+  const stoppedMeds = regimen.filter((m) => !m.active);
 
   return (
-    <div className="p-6 flex flex-col gap-6">
-      <h2 className="text-huge font-bold">Medications</h2>
+    <div className="flex flex-col gap-6 p-6">
+      <h2 className="font-display text-huge font-bold">Medications</h2>
       {picker}
-      <p className="text-base italic">
+      <p className="text-base italic text-muted-foreground">
         A personal record to share with your doctor or pharmacist — not medical advice.
       </p>
 
-      {SLOTS.map(([key, label]) => {
-        const meds = regimen.filter(m => m.slot === key && m.active);
-        if (meds.length === 0) return null;
-        return (
-          <section key={key}>
-            <h3 className="text-big font-bold mb-2">{label}</h3>
-            {meds.map(m => (
-              <MedCard
-                key={m.id}
-                med={m}
-                isAdmin={isAdmin}
-                onChangeDose={changeDose}
-                onStop={stopMed}
-              />
-            ))}
-          </section>
-        );
-      })}
+      {selected != null && <PillboxToday personId={selected} />}
 
       {isAdmin && selected != null && (
-        <ScanReview personId={selected} onAdded={() => load(selected)} />
+        <Card className="flex max-w-xl flex-col gap-3 p-5">
+          <h3 className="font-display text-big font-bold">Pack pickup</h3>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="pickup-cadence">Cadence</Label>
+            <Select
+              value={pickupCadence}
+              onValueChange={(v) => setPickupCadence(v as "weekly" | "biweekly" | "monthly")}
+            >
+              <SelectTrigger id="pickup-cadence" aria-label="Pickup cadence">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="weekly">Weekly</SelectItem>
+                <SelectItem value="biweekly">Biweekly</SelectItem>
+                <SelectItem value="monthly">Monthly</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="pickup-date">Next pickup date</Label>
+            <Input
+              id="pickup-date"
+              type="date"
+              value={pickupDate}
+              onChange={(e) => setPickupDate(e.target.value)}
+              aria-label="Next pickup date"
+            />
+          </div>
+          <Button
+            onClick={() => savePickup.mutate()}
+            disabled={savePickup.isPending}
+            aria-label="Save pickup schedule"
+          >
+            Save
+          </Button>
+        </Card>
       )}
 
-      {isAdmin && (
-        <>
-          {error && (
-            <p className="text-big text-red-700" role="alert">{error}</p>
-          )}
-          {adding ? (
-            <div className="border-4 rounded-2xl p-4 flex flex-col gap-2 max-w-xl">
-              <input
-                className="text-big p-2 border-4 rounded-xl"
-                placeholder="Name"
-                value={form.name}
-                onChange={e => setForm({ ...form, name: e.target.value })}
-              />
-              <input
-                className="text-big p-2 border-4 rounded-xl"
-                placeholder="Dose (e.g. 5 mg)"
-                value={form.dose}
-                onChange={e => setForm({ ...form, dose: e.target.value })}
-              />
-              <select
-                className="text-big p-2 border-4 rounded-xl"
-                value={form.slot}
-                onChange={e => setForm({ ...form, slot: e.target.value })}
-              >
-                {SLOTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              </select>
-              <input
-                className="text-big p-2 border-4 rounded-xl"
-                placeholder="For (optional)"
-                value={form.purpose}
-                onChange={e => setForm({ ...form, purpose: e.target.value })}
-              />
-              <input
-                className="text-big p-2 border-4 rounded-xl"
-                placeholder="Prescriber (optional)"
-                value={form.prescriber}
-                onChange={e => setForm({ ...form, prescriber: e.target.value })}
-              />
-              <input
-                className="text-big p-2 border-4 rounded-xl"
-                placeholder="Reason for the record (optional)"
-                value={form.reason}
-                onChange={e => setForm({ ...form, reason: e.target.value })}
-              />
-              <Button onClick={addMed} icon={<span aria-hidden>＋</span>}>Save medication</Button>
-            </div>
-          ) : (
-            <div className="flex gap-touch flex-wrap">
-              <Button onClick={() => setAdding(true)} icon={<span aria-hidden>＋</span>}>
-                Add medication
-              </Button>
-              <Button onClick={addNote} icon={<span aria-hidden>📝</span>}>
-                Add note
-              </Button>
-            </div>
-          )}
-        </>
+      {isLoading ? (
+        <Skeleton className="h-32 w-full rounded-2xl" />
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
+      ) : activeMeds.length === 0 ? (
+        <EmptyState icon={Pill} title="No medications yet" hint={isAdmin ? "Add one below or scan a label." : undefined} />
+      ) : (
+        <Card className="p-4">
+          {/* Phones: one stacked card per med — no horizontal scrolling. */}
+          <div className="flex flex-col gap-4 md:hidden">
+            {activeMeds.map((m) => (
+              <div key={m.id} className="flex flex-col gap-2 border-b-2 border-border pb-4 last:border-b-0 last:pb-0">
+                <p className="text-base font-semibold">
+                  {m.name} <span className="font-normal text-muted-foreground">· {m.dose}</span>
+                  {m.prn ? <span className="text-muted-foreground"> (as needed)</span> : ""}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {SLOTS.map(([key, label]) => {
+                    const qty = m.times[key] ?? 0;
+                    return isAdmin ? (
+                      <label key={key} className="flex items-center justify-between gap-2 rounded-xl bg-muted px-3 py-1">
+                        <span className="text-base">{label}</span>
+                        <Select value={String(qty)} onValueChange={(v) => setQty(m, key, Number(v))}>
+                          <SelectTrigger className="w-16 justify-center" aria-label={`${m.name}: ${label}`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {QTY_OPTIONS.map(([v, l]) => (
+                              <SelectItem key={v} value={v}>{l}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </label>
+                    ) : (
+                      <div key={key} className="flex items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2">
+                        <span className="text-base">{label}</span>
+                        <span className="text-big font-semibold">{qty ? fmtQty(qty) : "–"}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                {isAdmin && (
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setDoseMed(m)} aria-label={`Change dose of ${m.name}`}>
+                      Dose
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => setStopTarget(m)} aria-label={`Stop ${m.name}`}>
+                      Stop
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Tablets and up: the pillbox grid. */}
+          <div
+            className="hidden items-center gap-x-3 gap-y-1 md:grid"
+            style={{ gridTemplateColumns: `minmax(9rem,1fr) repeat(${SLOTS.length}, auto)${isAdmin ? " auto" : ""}` }}
+          >
+            {/* header row */}
+            <div />
+            {SLOTS.map(([key, label]) => (
+              <div key={key} className="px-1 text-center text-base font-bold">{label}</div>
+            ))}
+            {isAdmin && <div />}
+            {/* one row per active med */}
+            {activeMeds.map((m) => (
+              <Fragment key={m.id}>
+                <div className="truncate py-2 text-base font-semibold" title={`${m.name} — ${m.dose}`}>
+                  {m.name} <span className="font-normal text-muted-foreground">· {m.dose}</span>
+                  {m.prn ? <span className="text-muted-foreground"> (as needed)</span> : ""}
+                </div>
+                {SLOTS.map(([key, label]) => {
+                  const qty = m.times[key] ?? 0;
+                  return (
+                    <div key={key} className="flex justify-center">
+                      {isAdmin ? (
+                        <Select value={String(qty)} onValueChange={(v) => setQty(m, key, Number(v))}>
+                          <SelectTrigger className="w-16 justify-center" aria-label={`${m.name}: ${label}`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {QTY_OPTIONS.map(([v, l]) => (
+                              <SelectItem key={v} value={v}>{l}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <span className="w-16 text-center text-big font-semibold">{qty ? fmtQty(qty) : "–"}</span>
+                      )}
+                    </div>
+                  );
+                })}
+                {isAdmin && (
+                  <div className="flex justify-end gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => setDoseMed(m)} aria-label={`Change dose of ${m.name}`}>
+                      Dose
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setStopTarget(m)} aria-label={`Stop ${m.name}`}>
+                      Stop
+                    </Button>
+                  </div>
+                )}
+              </Fragment>
+            ))}
+            {/* totals row */}
+            <div className="border-t-2 border-border pt-2 text-base font-bold">Total / day</div>
+            {SLOTS.map(([key]) => {
+              const colTotal = activeMeds.reduce((s, m) => s + (m.times[key] ?? 0), 0);
+              return (
+                <div key={key} className="border-t-2 border-border pt-2 text-center text-base font-bold">
+                  {colTotal ? fmtQty(colTotal) : "–"}
+                </div>
+              );
+            })}
+            {isAdmin && (
+              <div className="border-t-2 border-border pt-2 text-right text-base font-bold text-primary">
+                {fmtQty(activeMeds.reduce((s, m) => s + Object.values(m.times).reduce((a, b) => a + b, 0), 0))} pills
+              </div>
+            )}
+          </div>
+        </Card>
       )}
 
-      <section>
-        <h3 className="text-big font-bold mb-2">Change history</h3>
+      {stoppedMeds.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h3 className="font-display text-big font-bold text-muted-foreground">Stopped</h3>
+          {stoppedMeds.map((m) => (
+            <Card key={m.id} className="flex items-center gap-3 p-3 opacity-70">
+              <span className="flex-1 truncate text-base font-semibold">
+                {m.name} <span className="font-normal text-muted-foreground">· {m.dose}</span>
+              </span>
+              {isAdmin && (
+                <Button variant="outline" size="sm" onClick={() => resumeMed.mutate(m.id)} disabled={resumeMed.isPending}>
+                  <RotateCcw /> Resume
+                </Button>
+              )}
+            </Card>
+          ))}
+        </section>
+      )}
+
+      {/* Scan needs the vision router — hide the whole section when it's not configured. */}
+      {isAdmin && selected != null && appConfig?.scan_enabled !== false && (
+        <Suspense fallback={<Skeleton className="h-24 w-full rounded-2xl" />}>
+          <ScanReview personId={selected} onAdded={refresh} />
+        </Suspense>
+      )}
+
+      {isAdmin &&
+        (adding ? (
+          <Card className="flex max-w-xl flex-col gap-3 p-5">
+            <h3 className="font-display text-big font-bold">Add a medication</h3>
+            <Input placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Name" />
+            <Input placeholder="Dose (e.g. 5 mg)" value={form.dose} onChange={(e) => setForm({ ...form, dose: e.target.value })} aria-label="Dose" />
+            <Select value={form.slot} onValueChange={(v) => setForm({ ...form, slot: v })}>
+              <SelectTrigger aria-label="Time of day">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SLOTS.map(([k, l]) => (
+                  <SelectItem key={k} value={k}>
+                    {l}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Input placeholder="For (optional)" value={form.purpose} onChange={(e) => setForm({ ...form, purpose: e.target.value })} aria-label="Purpose" />
+            <Input placeholder="Prescriber (optional)" value={form.prescriber} onChange={(e) => setForm({ ...form, prescriber: e.target.value })} aria-label="Prescriber" />
+            <Input placeholder="Reason for the record (optional)" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} aria-label="Reason" />
+            <div className="flex gap-touch">
+              <Button onClick={() => form.name && form.dose && addMed.mutate()} disabled={addMed.isPending}>
+                <Plus /> Save medication
+              </Button>
+              <Button variant="ghost" onClick={() => setAdding(false)}>
+                Cancel
+              </Button>
+            </div>
+          </Card>
+        ) : (
+          <div className="flex flex-wrap gap-touch">
+            <Button onClick={() => setAdding(true)}>
+              <Plus /> Add medication
+            </Button>
+            <Button variant="outline" onClick={() => setNoteOpen(true)}>
+              <NotebookPen /> Add note
+            </Button>
+          </div>
+        ))}
+
+      <section className="flex flex-col gap-2">
+        <h3 className="font-display text-big font-bold">Change history</h3>
         <ul className="flex flex-col gap-2">
-          {history.map(h => <HistoryItem key={h.id} entry={h} />)}
+          {history.map((h) => (
+            <HistoryItem key={h.id} entry={h} />
+          ))}
         </ul>
       </section>
+
+      <DoseChangeDialog
+        med={doseMed}
+        busy={changeDose.isPending}
+        onClose={() => setDoseMed(null)}
+        onSubmit={(new_dose, reason) => doseMed && changeDose.mutate({ id: doseMed.id, new_dose, reason })}
+      />
+      <StopMedDialog
+        med={stopTarget}
+        busy={stopMed.isPending}
+        onClose={() => setStopTarget(null)}
+        onSubmit={(reason) => stopTarget && stopMed.mutate({ id: stopTarget.id, reason })}
+      />
+      <MedNoteDialog
+        open={noteOpen}
+        busy={addNote.isPending}
+        onClose={() => setNoteOpen(false)}
+        onSubmit={(summary) => addNote.mutate(summary)}
+      />
     </div>
   );
 }

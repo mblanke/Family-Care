@@ -12,7 +12,7 @@ import app.models  # noqa: F401
 
 class FakeExtractor:
     def extract(self, image_bytes):
-        return [med_scan.ExtractedMed(name="Amlodipine", dose="5 mg", slot="morning", prescriber="Dr. Lee")]
+        return [med_scan.ExtractedMed(name="Amlodipine", dose="5 mg", times={"morning": 1.0}, prescriber="Dr. Lee")]
 
 @pytest.fixture()
 def env(monkeypatch, tmp_path):

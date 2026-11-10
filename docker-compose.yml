@@ -31,6 +31,23 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - medphotos:/data/med-photos
+    # Public access via the existing DockFlare agent: it watches these labels and
+    # auto-creates the Cloudflare tunnel route + DNS. The route is published as a
+    # public (`bypass`) Access app — there is NO Cloudflare email-PIN gate; the app's
+    # own username/password login (bcrypt + signed session cookies + RBAC) is the only
+    # front door. Requires the api to be on the shared `cloudflare-net` network so the
+    # tunnel agent can reach it at the alias below. The mcp service is intentionally
+    # NOT labelled, so it stays private.
+    labels:
+      - "dockflare.enable=true"
+      - "dockflare.hostname=family.guapo613.beer"
+      - "dockflare.service=http://family-hub-api:8000"
+      - "dockflare.access.policy=bypass"
+    networks:
+      default: {}
+      cloudflare-net:
+        aliases:
+          - family-hub-api
 
   mcp:
     build:
@@ -47,3 +64,9 @@ services:
 volumes:
   pgdata:
   medphotos:
+
+networks:
+  # Shared with the host's existing DockFlare tunnel agent. External so this stack
+  # joins it rather than creating its own.
+  cloudflare-net:
+    external: true

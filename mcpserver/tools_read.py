@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, UTC
 from zoneinfo import ZoneInfo
 
 from app.config import get_settings
-from app.services import today as today_svc, grocery, birthdays, medications, bp
+from app.services import today as today_svc, grocery, birthdays, medications, bp, notes as notes_svc
 from mcpserver.context import session, resolve_person
 from mcpserver.server import mcp
 
@@ -171,3 +171,13 @@ def familyhub_list_bp(person: str, days: int = 30) -> dict:
         )
         summary = f"{len(out)} reading(s) for {p.name} in the last {days or 'all'} days."
         return {"person": p.name, "readings": out, "target": tgt, "summary": summary}
+
+
+@mcp.tool(annotations={"readOnlyHint": True})
+def familyhub_list_notes(person: str) -> dict:
+    """List the shared notes about a person (newest first)."""
+    with session() as db:
+        p = resolve_person(db, person)
+        rows = notes_svc.list_for_person(db, p.id)
+        out = [{"author": r["author_name"], "body": r["body"], "at": r["created_at"].isoformat()} for r in rows]
+        return {"person": p.name, "notes": out, "summary": f"{len(out)} note(s) about {p.name}."}

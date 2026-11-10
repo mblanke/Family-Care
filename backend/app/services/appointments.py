@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.models.appointment import Appointment
+from app.models.user import User
 
 @dataclass
 class Occurrence:
@@ -15,6 +16,8 @@ class Occurrence:
     for_both: bool
     needs_ride: bool
     notes: str | None
+    driver_user_id: int | None = None
+    driver_name: str | None = None  # resolved in list_between (needs the session)
 
 def create(db: Session, *, title, start, end=None, location=None, person_id=None,
            for_both=False, needs_ride=False, notes=None, recurrence="none",
@@ -53,7 +56,7 @@ def _add_months(d: datetime, months: int) -> datetime:
 def expand_occurrences(a: Appointment, window_start: datetime, window_end: datetime) -> list[Occurrence]:
     def occ(start: datetime) -> Occurrence:
         return Occurrence(a.id, a.title, start, a.end, a.location, a.person_id,
-                          a.for_both, a.needs_ride, a.notes)
+                          a.for_both, a.needs_ride, a.notes, a.driver_user_id)
     if a.recurrence == "none":
         return [occ(a.start)] if window_start <= a.start <= window_end else []
     out: list[Occurrence] = []
@@ -74,5 +77,24 @@ def list_between(db: Session, start: datetime, end: datetime, *, include_cancele
     out: list[Occurrence] = []
     for a in rows:
         out.extend(expand_occurrences(a, start, end))
+    # Resolve claimed drivers to display names ("Ann is driving") in one lookup.
+    driver_ids = {o.driver_user_id for o in out if o.driver_user_id is not None}
+    if driver_ids:
+        names = dict(db.execute(
+            select(User.id, User.display_name).where(User.id.in_(driver_ids))
+        ).all())
+        for o in out:
+            if o.driver_user_id is not None:
+                o.driver_name = names.get(o.driver_user_id)
     out.sort(key=lambda o: o.start)
     return out
+
+
+def set_driver(db: Session, appt_id: int, *, driver_user_id: int | None) -> Appointment | None:
+    """Claim ("I'll drive") or release a ride. Null clears the claim."""
+    a = db.get(Appointment, appt_id)
+    if a is None:
+        return None
+    a.driver_user_id = driver_user_id
+    db.commit(); db.refresh(a)
+    return a

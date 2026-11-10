@@ -1,39 +1,282 @@
-import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { CalendarClock, Car, ListTodo, Cake, MapPin, Receipt, Pill, NotebookPen, Volume2 } from "lucide-react";
+import { useCareFeed, useToday, usePeopleMap, useApiMutation, keys } from "@/api/hooks";
 import { api } from "../api/client";
-import type { TodayData } from "../api/types";
-import { formatTime } from "../lib/format";
+import type { Occurrence, BillDue, PickupDue } from "../api/types";
+import type { Person } from "../lib/people";
+import { formatTime, formatCountdown } from "../lib/format";
+import { useNow } from "@/lib/useNow";
+import { useAuth } from "../lib/auth";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PersonBadge } from "../components/PersonBadge";
+import { StatCard } from "@/components/StatCard";
+import { ErrorState } from "@/components/QueryState";
+import { CareFeed } from "@/components/CareFeed";
+import { CheckinCard } from "@/components/CheckinCard";
+import { WeatherChip } from "@/components/WeatherChip";
+import { PhotoCard } from "@/components/PhotoCard";
+import { TalkToBoard } from "@/components/TalkToBoard";
+import { EnablePushButton } from "@/components/EnablePushButton";
+import { composeDaySummary } from "@/lib/readDay";
+import { speak, speechSynthesisSupported } from "@/lib/voice";
+import { staggerContainer, fadeUpItem } from "@/lib/motion";
+import { daypartFor, DAYPART } from "@/lib/daylight";
+import { cn } from "@/lib/utils";
 
-export function Today() {
-  const [data, setData] = useState<TodayData | null>(null);
-  useEffect(() => { void api.get<TodayData>("/api/today").then(setData); }, []);
-  if (!data) return <p className="p-6 text-big">Loading today…</p>;
+function greetingFor(hour: number): string {
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; onNavigate?: (tab: string) => void } = {}) {
+  const { data, isLoading, isError, refetch } = useToday();
+  const { data: feed } = useCareFeed();
+  const { map } = usePeopleMap();
+  const now = useNow();
+  const { user } = useAuth();
+  const pickup = useApiMutation(
+    (pid: number) => api.post(`/api/people/${pid}/med-pickup/done`),
+    { success: "Marked picked up", invalidate: [keys.today] },
+  );
+
+  if (isLoading) return <TodaySkeleton />;
+  if (isError || !data) {
+    return (
+      <div className="p-6">
+        <ErrorState onRetry={refetch} />
+      </div>
+    );
+  }
+
+  const dateLine = now.toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+  const next = data.appointments[0];
+  const nextBirthday = data.upcoming_birthdays[0];
+
   return (
-    <div className="p-6 flex flex-col gap-8">
-      <section>
-        <h2 className="text-huge font-bold mb-3">Today</h2>
-        {data.appointments.length === 0 && <p className="text-big">Nothing scheduled today.</p>}
-        {data.appointments.map(a => (
-          <div key={`${a.appointment_id}-${a.start}`}
-               className="border-4 rounded-2xl p-4 mb-3 flex items-center gap-4">
-            <span className="text-big font-bold w-28">{formatTime(a.start)}</span>
-            <span className="text-big flex-1">{a.title}{a.location ? ` · ${a.location}` : ""}</span>
-            {a.needs_ride && (
-              <span className="text-base font-bold bg-brand text-paper rounded-xl px-3 py-1
-                               inline-flex items-center gap-2">🚗 Needs a ride</span>
-            )}
-          </div>
-        ))}
-      </section>
-      {data.upcoming_birthdays.length > 0 && (
-        <section>
-          <h2 className="text-big font-bold mb-2">Coming up</h2>
-          {data.upcoming_birthdays.map(b => (
-            <p key={b.birthday_id} className="text-big">🎂 {b.name}&apos;s birthday
-              {b.days_until === 0 ? " is today!" : ` in ${b.days_until} day${b.days_until === 1 ? "" : "s"}`}
-              {b.turning ? ` (turning ${b.turning})` : ""}</p>
+    <div className="flex flex-col gap-6 p-6">
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <p className="text-base font-semibold text-muted-foreground">{greetingFor(now.getHours())}</p>
+          <h2 className="font-display text-huge font-bold leading-tight">{dateLine}</h2>
+          <WeatherChip />
+        </div>
+        <div className="flex flex-col items-end gap-2">
+          <EnablePushButton />
+          {speechSynthesisSupported() && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => speak(composeDaySummary(data, feed?.nudges ?? [], now))}
+              aria-label="Read me the day"
+            >
+              <Volume2 className="h-5 w-5" />
+              <span className="hidden sm:inline">Read the day</span>
+            </Button>
+          )}
+        </div>
+      </header>
+
+      <CheckinCard checkedIn={data.checked_in_today} />
+
+      <NextUp appt={next} person={next?.person_id != null ? map.get(next.person_id) : undefined} now={now} />
+
+      <CareFeed onNavigate={onNavigate ?? (tab => { if (tab === "notes") onOpenNotes?.(); })} />
+
+      <TalkToBoard />
+
+      <motion.div
+        variants={staggerContainer}
+        initial="hidden"
+        animate="show"
+        className="grid grid-cols-2 gap-4 lg:grid-cols-4"
+      >
+        <StatCard icon={CalendarClock} value={data.appointments.length} label="Appointments today" tint="appt" />
+        <StatCard icon={Car} value={data.rides_today.length} label="Rides today" tint="appt" />
+        <StatCard icon={ListTodo} value={data.open_todos.length} label="To-dos open" tint="note" />
+        <StatCard
+          icon={Cake}
+          value={nextBirthday?.days_until ?? 0}
+          label={nextBirthday ? `days to ${nextBirthday.name}'s birthday` : "No upcoming birthdays"}
+          tint="fete"
+        />
+      </motion.div>
+
+      {data.bills_due.length > 0 && (
+        <motion.section variants={staggerContainer} initial="hidden" animate="show" className="flex flex-col gap-3">
+          <h3 className="font-display text-big font-bold">Bills due soon</h3>
+          {data.bills_due.map((bill: BillDue) => (
+            <motion.div key={bill.id} variants={fadeUpItem}>
+              <Card className="flex items-center gap-4 border-tint-bill-border bg-tint-bill p-4">
+                <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-card/70 text-tint-bill-ink">
+                  <Receipt className="h-6 w-6" />
+                </span>
+                <p className="text-big">
+                  <span className="font-semibold">{bill.name}</span>
+                  {" · "}
+                  {bill.day_label}
+                  {bill.holder ? ` (${bill.holder})` : ""}
+                </p>
+              </Card>
+            </motion.div>
           ))}
-        </section>
+        </motion.section>
       )}
+
+      {data.med_pickups_due.length > 0 && (
+        <motion.section variants={staggerContainer} initial="hidden" animate="show" className="flex flex-col gap-3">
+          <h3 className="font-display text-big font-bold">Medication pickups</h3>
+          {data.med_pickups_due.map((p: PickupDue) => (
+            <motion.div key={p.person_id} variants={fadeUpItem}>
+              <Card className="flex items-center justify-between gap-4 border-tint-med-border bg-tint-med p-4">
+                <div className="flex items-center gap-4">
+                  <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-card/70 text-tint-med-ink">
+                    <Pill className="h-6 w-6" />
+                  </span>
+                  <p className="text-big">
+                    <span className="font-semibold">Pick up {p.person_name}'s meds</span>
+                    {" · "}
+                    {p.next_pickup}
+                  </p>
+                </div>
+                {user?.role === "admin" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => pickup.mutate(p.person_id)}
+                    disabled={pickup.isPending}
+                  >
+                    Picked up
+                  </Button>
+                )}
+              </Card>
+            </motion.div>
+          ))}
+        </motion.section>
+      )}
+
+      {(data.new_notes_count ?? 0) > 0 && (
+        <motion.div variants={fadeUpItem} initial="hidden" animate="show">
+          <Card className="flex items-center gap-4 border-tint-note-border bg-tint-note p-4">
+            <button
+              className="flex items-center gap-4 text-big font-semibold text-left flex-1"
+              onClick={onOpenNotes}
+            >
+              <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-card/70 text-tint-note-ink">
+                <NotebookPen className="h-6 w-6" aria-hidden="true" />
+              </span>
+              {data.new_notes_count} new note{data.new_notes_count === 1 ? "" : "s"}
+            </button>
+          </Card>
+        </motion.div>
+      )}
+
+      <PhotoCard />
+
+      {data.upcoming_birthdays.length > 0 && (
+        <motion.section variants={staggerContainer} initial="hidden" animate="show" className="flex flex-col gap-3">
+          <h3 className="font-display text-big font-bold">Coming up</h3>
+          {data.upcoming_birthdays.map((b) => (
+            <motion.div key={b.birthday_id} variants={fadeUpItem}>
+              <Card className="flex items-center gap-4 border-tint-fete-border bg-tint-fete p-4">
+                <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-card/70 text-tint-fete-ink">
+                  <Cake className="h-6 w-6" />
+                </span>
+                <p className="text-big">
+                  <span className="font-semibold">{b.name}</span>
+                  {b.days_until === 0 ? "'s birthday is today!" : ` in ${b.days_until} day${b.days_until === 1 ? "" : "s"}`}
+                  {b.turning ? ` (turning ${b.turning})` : ""}
+                </p>
+              </Card>
+            </motion.div>
+          ))}
+        </motion.section>
+      )}
+    </div>
+  );
+}
+
+function NextUp({ appt, person, now }: { appt?: Occurrence; person?: Person; now: Date }) {
+  const countdown = appt ? formatCountdown(appt.start, now) : null;
+  const isClose = appt
+    ? (new Date(appt.start).getTime() - now.getTime() > 0 &&
+       new Date(appt.start).getTime() - now.getTime() <= 60 * 60000)
+    : false;
+  // The hero wears the sky for the current part of day (see lib/daylight.ts).
+  const part = DAYPART[daypartFor(now.getHours())];
+
+  return (
+    <Card className={cn("relative overflow-hidden border-none p-0", part.hero)}>
+      {part.sun && (
+        <span
+          aria-hidden
+          className="absolute -right-8 -top-8 h-32 w-32 rounded-full"
+          style={{ background: "radial-gradient(circle, #fff6d9 0%, #ffe9a8 45%, rgba(255,233,168,0) 72%)" }}
+        />
+      )}
+      <div className={cn("relative flex items-center justify-between gap-3 px-6 py-3", part.topText)}>
+        <p className="text-base font-bold uppercase tracking-wide">Next up · {part.label}</p>
+        {appt?.needs_ride && (
+          <Badge variant="outline" className="border-current bg-white/25 text-current">
+            <Car className="h-5 w-5" /> {appt.driver_name ? `${appt.driver_name} is driving` : "Needs a ride"}
+          </Badge>
+        )}
+      </div>
+      <div className="relative mx-2.5 mb-2.5 flex flex-col gap-2 rounded-xl bg-card/95 p-5">
+        {appt ? (
+          <>
+            <div className="font-display text-huge font-bold leading-none tabular-nums">
+              {formatTime(appt.start)}
+            </div>
+            <div className="text-big font-semibold">{appt.title}</div>
+            {countdown && (
+              <div className={`flex items-center gap-2 text-base ${isClose ? "text-highlight" : "text-muted-foreground"}`}>
+                <CalendarClock className="h-5 w-5 shrink-0" />
+                {countdown}
+              </div>
+            )}
+            {appt.location && (
+              <div className="flex items-center gap-2 text-base text-muted-foreground">
+                <MapPin className="h-5 w-5 shrink-0" />
+                {appt.location}
+              </div>
+            )}
+            <div className="mt-1 flex flex-wrap gap-2">
+              {appt.for_both ? (
+                <Badge variant="secondary">For both</Badge>
+              ) : (
+                person && <PersonBadge person={person} />
+              )}
+            </div>
+          </>
+        ) : (
+          <p className="text-big text-muted-foreground">Nothing scheduled today. Enjoy the calm.</p>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function TodaySkeleton() {
+  return (
+    <div className="flex flex-col gap-6 p-6">
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-6 w-40" />
+        <Skeleton className="h-12 w-72" />
+      </div>
+      <Skeleton className="h-44 w-full rounded-2xl" />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-24 w-full rounded-2xl" />
+        ))}
+      </div>
     </div>
   );
 }

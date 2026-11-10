@@ -4,7 +4,7 @@ All tools proceed directly — no confirmation gate. Destructive operations
 (cancel/delete) are a separate task. Admin scope: created_by/recorded_by
 is always the configured admin user.
 """
-from app.services import appointments, todos, grocery, birthdays, bp
+from app.services import appointments, todos, grocery, birthdays, bp, notes as notes_svc
 from mcpserver.context import session, resolve_person, parse_when, admin_user_id
 from mcpserver.server import mcp
 
@@ -146,3 +146,15 @@ def familyhub_log_bp(
             recorded_by=admin_user_id(db),
         )
         return {"reading_id": r.id, "summary": f"Logged {systolic}/{diastolic} for {p.name}."}
+
+
+@mcp.tool()
+def familyhub_add_note(person: str, body: str) -> dict:
+    """Add a shared note about a person (dad or mom); attributed to the admin account."""
+    with session() as db:
+        p = resolve_person(db, person)
+        try:
+            n = notes_svc.create(db, person_id=p.id, author_id=admin_user_id(db), body=body)
+        except notes_svc.NoteError as e:
+            return {"error": str(e)}
+        return {"note_id": n["id"], "summary": f"Added a note about {p.name}."}

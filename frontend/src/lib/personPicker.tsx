@@ -1,25 +1,31 @@
-import { useEffect, useState } from "react";
-import { api } from "../api/client";
-import type { Person } from "./people";
+import { useState } from "react";
+import { usePeople } from "../api/hooks";
 import { PersonBadge } from "../components/PersonBadge";
+import { cn } from "@/lib/utils";
 
+/** Person selector — color + name (PersonBadge), selected gets a brand ring. */
 export function usePersonPicker() {
-  const [people, setPeople] = useState<Person[]>([]);
-  const [selected, setSelected] = useState<number | null>(null);
-  useEffect(() => {
-    void api.get<Person[]>("/api/people")
-      .then(ps => { setPeople(ps); setSelected(ps[0]?.id ?? null); })
-      .catch(() => { /* no-op: network failure leaves picker empty */ });
-  }, []);
+  const { data: people = [] } = usePeople();
+  const [picked, setPicked] = useState<number | null>(null);
+  const selected = picked ?? people[0]?.id ?? null;
+
   const picker = (
-    <div className="flex gap-touch flex-wrap">
-      {people.map(p => (
-        <button key={p.id} onClick={() => setSelected(p.id)}
-          className={`min-h-touch rounded-xl ${selected === p.id ? "ring-4" : "opacity-70"}`}>
+    <div className="flex flex-wrap gap-touch" role="group" aria-label="Choose a person">
+      {people.map((p) => (
+        <button
+          key={p.id}
+          onClick={() => setPicked(p.id)}
+          aria-pressed={selected === p.id}
+          className={cn(
+            "rounded-2xl p-1 transition",
+            selected === p.id ? "ring-2 ring-primary ring-offset-2" : "opacity-60 hover:opacity-100",
+          )}
+        >
           <PersonBadge person={p} />
         </button>
       ))}
     </div>
   );
+
   return { people, selected, picker };
 }

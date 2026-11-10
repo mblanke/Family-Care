@@ -1,9 +1,40 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  Phone,
+  MapPin,
+  Trash2,
+  Plus,
+  Stethoscope,
+  Ambulance,
+  Pill,
+  HandHeart,
+  Contact as ContactIcon,
+  TriangleAlert,
+  type LucideIcon,
+} from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
-import { Button } from "../components/Button";
+import { keys, useApiMutation } from "@/api/hooks";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { ErrorBanner } from "../components/ErrorBanner";
+import { ErrorState } from "@/components/QueryState";
+import { contactSchema, type ContactForm } from "@/lib/schemas";
+import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 
 interface Contact {
   id: number;
@@ -16,156 +47,191 @@ interface Contact {
   is_emergency: boolean;
 }
 
-const ROLE: Record<string, { icon: string; label: string }> = {
-  doctor: { icon: "🩺", label: "Doctor" },
-  paramedics: { icon: "🚑", label: "Paramedics" },
-  occupational_therapist: { icon: "🧑‍⚕️", label: "Occupational Therapist" },
-  pharmacist: { icon: "💊", label: "Pharmacist" },
-  other: { icon: "📇", label: "Other" },
+const ROLE: Record<string, { icon: LucideIcon; label: string }> = {
+  doctor: { icon: Stethoscope, label: "Doctor" },
+  paramedics: { icon: Ambulance, label: "Paramedics" },
+  occupational_therapist: { icon: HandHeart, label: "Occupational Therapist" },
+  pharmacist: { icon: Pill, label: "Pharmacist" },
+  other: { icon: ContactIcon, label: "Other" },
 };
 
-function Card({ c, canEdit, onDelete }: { c: Contact; canEdit: boolean; onDelete: (c: Contact) => void }) {
+function ContactCard({ c, canEdit, onDelete }: { c: Contact; canEdit: boolean; onDelete: (c: Contact) => void }) {
   const r = ROLE[c.role] ?? ROLE.other;
+  const RoleIcon = r.icon;
   return (
-    <div className="border-4 rounded-2xl p-4 flex flex-col gap-3">
+    <Card className="flex flex-col gap-3 p-4">
       <div className="flex items-center gap-3">
-        <span className="text-big font-bold flex-1">{c.name}</span>
-        <span className="text-base font-semibold border-2 rounded-xl px-3 py-1">
-          {r.icon} {r.label}
-        </span>
+        <span className="flex-1 text-big font-bold">{c.name}</span>
+        <Badge variant="outline">
+          <RoleIcon className="h-5 w-5" /> {r.label}
+        </Badge>
       </div>
-      {c.notes && <p className="text-base">{c.notes}</p>}
-      <a
-        href={`tel:${c.phone}`}
-        aria-label={`Call ${c.name}`}
-        className="min-h-touch rounded-2xl bg-confirm text-paper text-big font-bold
-                   inline-flex items-center justify-center gap-3 w-full"
-      >
-        📞 Call {c.name}
-      </a>
+      {c.notes && <p className="text-base text-muted-foreground">{c.notes}</p>}
+      <Button asChild variant="confirm" className="w-full">
+        <a href={`tel:${c.phone}`} aria-label={`Call ${c.name}`}>
+          <Phone /> Call {c.name}
+        </a>
+      </Button>
       {c.address && (
         <a
           href={`https://maps.google.com/?q=${encodeURIComponent(c.address)}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-base underline"
+          className="inline-flex items-center gap-2 text-base text-primary underline"
         >
-          📍 {c.address}
+          <MapPin className="h-5 w-5 shrink-0" /> {c.address}
         </a>
       )}
       {canEdit && (
-        <button
-          onClick={() => onDelete(c)}
-          className="min-h-touch px-4 border-4 rounded-xl text-base self-start"
-        >
-          🗑 Remove
-        </button>
+        <Button variant="ghost" size="sm" onClick={() => onDelete(c)} className="self-start">
+          <Trash2 /> Remove
+        </Button>
       )}
-    </div>
+    </Card>
   );
 }
+
+const EMPTY_FORM: ContactForm = { name: "", role: "doctor", phone: "", is_emergency: false, address: "" };
 
 export function Contacts() {
   const { user } = useAuth();
   const canEdit = user?.role === "admin" || user?.role === "family";
-  const [list, setList] = useState<Contact[]>([]);
   const [toDelete, setToDelete] = useState<Contact | null>(null);
-  const [form, setForm] = useState({ name: "", role: "doctor", phone: "", is_emergency: false, address: "" });
-  const [error, setError] = useState<string | null>(null);
+  const form = useForm<ContactForm>({ resolver: zodResolver(contactSchema), defaultValues: EMPTY_FORM });
 
-  function load() {
-    api.get<Contact[]>("/api/contacts").then(setList).catch(() => {});
-  }
-  useEffect(() => { load(); }, []);
+  const { data: list, isLoading, isError, refetch } = useQuery({
+    queryKey: keys.contacts,
+    queryFn: () => api.get<Contact[]>("/api/contacts"),
+  });
 
-  async function add() {
-    if (!form.name || !form.phone) return;
-    try {
-      await api.post("/api/contacts", { ...form, address: form.address || null });
-      setForm({ name: "", role: "doctor", phone: "", is_emergency: false, address: "" });
-      load();
-    } catch {
-      setError("Couldn't add contact — please try again.");
-    }
-  }
+  const add = useApiMutation((f: ContactForm) => api.post("/api/contacts", { ...f, address: f.address || null }), {
+    success: "Contact added",
+    invalidate: [keys.contacts],
+    onDone: () => form.reset(EMPTY_FORM),
+  });
+  const remove = useApiMutation((c: Contact) => api.delete(`/api/contacts/${c.id}`), {
+    success: "Contact removed",
+    invalidate: [keys.contacts],
+    onDone: () => setToDelete(null),
+  });
 
-  async function remove(c: Contact) {
-    setToDelete(null);
-    try {
-      await api.delete(`/api/contacts/${c.id}`);
-      load();
-    } catch {
-      setError("Couldn't delete contact — please try again.");
-    }
-  }
-
-  const emergency = list.filter(c => c.is_emergency);
-  const rest = list.filter(c => !c.is_emergency);
+  const emergency = list?.filter((c) => c.is_emergency) ?? [];
+  const rest = list?.filter((c) => !c.is_emergency) ?? [];
 
   return (
-    <div className="p-6 flex flex-col gap-6">
-      {error && <ErrorBanner message={error} onDone={() => setError(null)} />}
-      <h2 className="text-huge font-bold">Contacts</h2>
+    <div className="flex flex-col gap-6 p-6">
+      <h2 className="font-display text-huge font-bold">Contacts</h2>
+
+      {isLoading && (
+        <div className="flex flex-col gap-3">
+          {[0, 1].map((i) => (
+            <Skeleton key={i} className="h-40 w-full rounded-2xl" />
+          ))}
+        </div>
+      )}
+
+      {isError && <ErrorState onRetry={refetch} />}
 
       {emergency.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h3 className="text-big font-bold">🚨 Emergency</h3>
-          {emergency.map(c => (
-            <Card key={c.id} c={c} canEdit={canEdit} onDelete={setToDelete} />
+          <h3 className="flex items-center gap-2 font-display text-big font-bold text-destructive">
+            <TriangleAlert className="h-6 w-6" /> Emergency
+          </h3>
+          {emergency.map((c) => (
+            <ContactCard key={c.id} c={c} canEdit={canEdit} onDelete={setToDelete} />
           ))}
         </section>
       )}
 
       {rest.length > 0 && (
         <section className="flex flex-col gap-3">
-          {rest.map(c => (
-            <Card key={c.id} c={c} canEdit={canEdit} onDelete={setToDelete} />
+          {rest.map((c) => (
+            <ContactCard key={c.id} c={c} canEdit={canEdit} onDelete={setToDelete} />
           ))}
         </section>
       )}
 
       {canEdit && (
-        <div className="border-4 rounded-2xl p-4 flex flex-col gap-3 max-w-xl">
-          <input
-            className="text-big p-3 border-4 rounded-xl"
-            placeholder="Name"
-            value={form.name}
-            onChange={e => setForm({ ...form, name: e.target.value })}
-          />
-          <input
-            className="text-big p-3 border-4 rounded-xl"
-            placeholder="Phone"
-            value={form.phone}
-            onChange={e => setForm({ ...form, phone: e.target.value })}
-          />
-          <input
-            className="text-big p-3 border-4 rounded-xl"
-            placeholder="Address (optional)"
-            value={form.address}
-            onChange={e => setForm({ ...form, address: e.target.value })}
-          />
-          <select
-            className="text-big p-3 border-4 rounded-xl"
-            value={form.role}
-            onChange={e => setForm({ ...form, role: e.target.value })}
-          >
-            {Object.entries(ROLE).map(([k, v]) => (
-              <option key={k} value={k}>{v.label}</option>
-            ))}
-          </select>
-          <label className="text-big flex items-center gap-3">
-            <input
-              type="checkbox"
-              className="w-8 h-8"
-              checked={form.is_emergency}
-              onChange={e => setForm({ ...form, is_emergency: e.target.checked })}
-            />
-            🚨 Emergency contact
-          </label>
-          <Button onClick={add} icon={<span aria-hidden>＋</span>} aria-label="Add contact">
-            Add contact
-          </Button>
-        </div>
+        <Card className="flex max-w-xl flex-col gap-3 p-5">
+          <h3 className="font-display text-big font-bold">Add a contact</h3>
+          <Form {...form}>
+            <form className="flex flex-col gap-3" onSubmit={form.handleSubmit((f) => add.mutate(f))}>
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormControl>
+                      <Input placeholder="Name" aria-label="Name" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="phone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormControl>
+                      <Input placeholder="Phone" aria-label="Phone" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="address"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormControl>
+                      <Input placeholder="Address (optional)" aria-label="Address" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="role"
+                render={({ field }) => (
+                  <FormItem>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger aria-label="Role">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {Object.entries(ROLE).map(([k, v]) => (
+                          <SelectItem key={k} value={k}>
+                            {v.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="is_emergency"
+                render={({ field }) => (
+                  <FormItem>
+                    <label className="flex items-center gap-3 text-big">
+                      <Checkbox checked={field.value} onCheckedChange={(v) => field.onChange(v === true)} />
+                      Emergency contact
+                    </label>
+                  </FormItem>
+                )}
+              />
+              <Button type="submit" disabled={add.isPending}>
+                <Plus /> Add contact
+              </Button>
+            </form>
+          </Form>
+        </Card>
       )}
 
       <ConfirmDialog
@@ -173,7 +239,7 @@ export function Contacts() {
         title="Remove this contact?"
         body={toDelete?.name}
         confirmLabel="Remove"
-        onConfirm={() => toDelete && remove(toDelete)}
+        onConfirm={() => toDelete && remove.mutate(toDelete)}
         onCancel={() => setToDelete(null)}
       />
     </div>

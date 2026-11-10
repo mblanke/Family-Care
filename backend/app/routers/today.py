@@ -15,9 +15,16 @@ def _local_today() -> date:
     return datetime.now(UTC).astimezone(ZoneInfo(get_settings().app_timezone)).date()
 
 
+def _local_now() -> datetime:
+    return datetime.now(UTC).astimezone(ZoneInfo(get_settings().app_timezone)).replace(tzinfo=None)
+
+
 @router.get("/today", response_model=TodayOut)
 def today(db: Session = Depends(get_db), _=Depends(current_user)):
-    return svc.today_rollup(db, today=_local_today())
+    now = _local_now()
+    roll = svc.today_rollup(db, today=now.date())
+    rem = svc.today_reminders(db, now=now, today=now.date())
+    return {**roll, **rem}
 
 
 @router.get("/week", response_model=WeekOut)

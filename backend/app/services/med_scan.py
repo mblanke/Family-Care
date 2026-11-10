@@ -17,8 +17,31 @@ class ScanUnavailable(Exception):
 class ExtractedMed:
     name: str
     dose: str
-    slot: str
+    times: dict[str, float]  # slot key -> quantity (e.g. {"morning": 0.5})
     prescriber: str | None
+
+
+_MEAL_TO_SLOT = {"breakfast": "morning", "lunch": "noon", "dinner": "evening", "nighttime": "bedtime"}
+
+
+def parse_qty(v) -> float:
+    """Read a printed count: numbers, '½'/'1/2'/'1 1/2', '0.5'. Returns 0.0 if unreadable."""
+    if isinstance(v, (int, float)):
+        return float(v)
+    s = str(v or "").strip().lower().replace("½", " 1/2").replace("¼", " 1/4").replace("¾", " 3/4")
+    if not s:
+        return 0.0
+    total = 0.0
+    try:
+        for part in s.split():
+            if "/" in part:
+                a, b = part.split("/")
+                total += float(a) / float(b)
+            else:
+                total += float(part)
+    except (ValueError, ZeroDivisionError):
+        return 0.0
+    return total
 
 
 _SLOT_SYNONYMS = {
@@ -50,14 +73,26 @@ def normalize_slot(raw: str) -> str:
 
 def parse_candidates(payload: dict) -> list[ExtractedMed]:
     out: list[ExtractedMed] = []
+    from app.models.medication import MED_SLOTS
     for m in payload.get("medications", []):
         name = (m.get("name") or "").strip()
         if not name:
             continue
+        times: dict[str, float] = {}
+        schedule = m.get("schedule") or {}
+        for meal, slot in _MEAL_TO_SLOT.items():
+            q = parse_qty(schedule.get(meal, 0))
+            if q > 0:
+                times[slot] = q
+        if not times:
+            # No grid/schedule read: fall back to a single time of day, quantity 1, so
+            # the med is never dropped — the admin fixes counts/times in the review grid.
+            times = {normalize_slot(m.get("time_of_day", "")): 1.0}
+        times = {s: times[s] for s in MED_SLOTS if s in times}  # canonical order
         out.append(ExtractedMed(
             name=name,
             dose=(m.get("dose") or "").strip(),
-            slot=normalize_slot(m.get("time_of_day", "")),
+            times=times,
             prescriber=(m.get("prescriber") or None),
         ))
     return out
@@ -65,10 +100,14 @@ def parse_candidates(payload: dict) -> list[ExtractedMed]:
 
 # Transcription-only — the model must NOT interpret, compute, or infer anything.
 _PROMPT = (
-    "You are transcribing a pharmacy medication label/printout into structured data. "
-    'Return ONLY JSON: {"medications":[{"name","dose","time_of_day","prescriber"}]}. '
-    "Copy text exactly as printed. Do NOT calculate, infer, correct, or add doses. "
-    "Do NOT comment on interactions or appropriateness. If a field is absent, use null."
+    "You are transcribing a pharmacy medication label or blister/compliance pack into structured data. "
+    'Return ONLY JSON: {"medications":[{"name","dose","prescriber",'
+    '"schedule":{"breakfast":N,"lunch":N,"dinner":N,"nighttime":N}}]}. '
+    "For a compliance/blister pack, copy the COUNT printed in each time column "
+    "(Breakfast/Morning, Lunch/Noon, Dinner/Supper/Evening, Bedtime/Nighttime) exactly: use 0 when blank "
+    "and fractions like 0.5 for a half tablet. For a single-bottle label, read the directions and put that "
+    "count under the matching time, 0 for the others. Copy exactly as printed — do NOT calculate, infer, "
+    "correct, or add doses or counts. Do NOT comment on interactions or appropriateness. If a field is absent, use null or 0."
 )
 
 

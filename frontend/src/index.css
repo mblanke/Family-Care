@@ -2,8 +2,196 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { font-size: 16px; }
-/* Large-mode: one-tap toggle adds .text-large to <html>, bumping the rem scale */
-html.text-large { font-size: 22.5px; }
-body { @apply bg-paper text-ink text-base; margin: 0; }
-button { min-width: theme('minWidth.touch'); min-height: theme('minHeight.touch'); }
+@layer base {
+  :root {
+    /* ---- Daylight Board palette (shadcn HSL token convention) ----
+       Cool sky-tinted ground; domains own a tint family (recognition before
+       reading), and the Next-up hero tracks the real time of day. */
+    --background: 197 33% 95%; /* pale sky canvas */
+    --foreground: 215 19% 11%; /* near-black ink, AA on white */
+
+    --card: 0 0% 100%; /* pure-white surfaces */
+    --card-foreground: 215 19% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 19% 11%;
+
+    --primary: 193 84% 30%; /* confident teal (brand/action) — AA white text */
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 199 26% 92%; /* soft cool neutral for secondary buttons */
+    --secondary-foreground: 215 19% 14%;
+
+    --muted: 199 26% 92%;
+    --muted-foreground: 215 12% 38%; /* readable gray, AA on white & muted */
+
+    --accent: 199 28% 89%; /* subtle hover surface (shadcn ghost/hover) */
+    --accent-foreground: 215 19% 14%;
+
+    --highlight: 22 92% 52%; /* warm amber/coral — sparing highlights */
+    --highlight-foreground: 0 0% 100%;
+
+    --confirm: 142 64% 30%; /* success green (icon + text, never alone) */
+    --confirm-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 42%; /* clear danger red */
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 199 26% 85%; /* soft cool border */
+    --input: 199 22% 82%;
+    --ring: 193 88% 38%; /* visible focus ring (brand-tinted) */
+
+    /* Person identity tokens (always paired with the name) */
+    --dad: 216 88% 52%;
+    --mom: 265 90% 70%;
+
+    /* Domain tints: bg / border / ink triplets. Colour is always paired with
+       an icon + label — the tint is for recognition, never the only signal. */
+    /* appt/rides = blue (going places) · meds = sky · bills = green (matches
+       the month view + "paid") · fete = birthday amber · notes = plum */
+    --tint-appt: 216 55% 95%;
+    --tint-appt-border: 216 45% 84%;
+    --tint-appt-ink: 216 62% 40%;
+    --tint-med: 193 48% 93%;
+    --tint-med-border: 193 42% 79%;
+    --tint-med-ink: 193 78% 27%;
+    --tint-bill: 142 40% 94%;
+    --tint-bill-border: 142 32% 79%;
+    --tint-bill-ink: 142 55% 26%;
+    --tint-fete: 38 78% 93%;
+    --tint-fete-border: 38 60% 76%;
+    --tint-fete-ink: 30 72% 34%;
+    --tint-note: 265 45% 95%;
+    --tint-note-border: 265 35% 85%;
+    --tint-note-ink: 265 42% 42%;
+
+    --radius: 1rem; /* friendly, rounded 2026 shape */
+  }
+
+  /* ---- Bright Care, night (token-level dark mode; next-themes stamps .dark) ----
+     Same hue family, inverted lightness. Contrast kept ≥ AA at the 20px base:
+     lifted foregrounds on deep warm-slate surfaces; brand hues brightened so
+     they carry on dark instead of vanishing. */
+  .dark {
+    color-scheme: dark;
+
+    --background: 215 28% 9%; /* deep calm slate */
+    --foreground: 40 20% 92%; /* warm off-white ink */
+
+    --card: 215 24% 13%;
+    --card-foreground: 40 20% 92%;
+    --popover: 215 24% 13%;
+    --popover-foreground: 40 20% 92%;
+
+    --primary: 193 70% 52%; /* teal, brightened for dark; dark text on it */
+    --primary-foreground: 215 30% 8%;
+
+    --secondary: 215 18% 20%;
+    --secondary-foreground: 40 20% 90%;
+
+    --muted: 215 18% 17%;
+    --muted-foreground: 215 12% 72%;
+
+    --accent: 215 18% 22%;
+    --accent-foreground: 40 20% 90%;
+
+    --highlight: 24 92% 62%;
+    --highlight-foreground: 215 30% 8%;
+
+    --confirm: 142 52% 55%;
+    --confirm-foreground: 215 30% 8%;
+
+    --destructive: 0 72% 62%;
+    --destructive-foreground: 215 30% 8%;
+
+    --border: 215 15% 26%;
+    --input: 215 15% 28%;
+    --ring: 193 80% 55%;
+
+    /* Person identity tokens — lightened to hold up on dark surfaces */
+    --dad: 216 88% 65%;
+    --mom: 265 90% 78%;
+
+    /* Domain tints, night versions — deep-tinted panels, lifted inks */
+    --tint-appt: 216 35% 16%;
+    --tint-appt-border: 216 30% 30%;
+    --tint-appt-ink: 216 75% 74%;
+    --tint-med: 193 38% 14%;
+    --tint-med-border: 193 34% 28%;
+    --tint-med-ink: 193 58% 66%;
+    --tint-bill: 142 26% 13%;
+    --tint-bill-border: 142 22% 26%;
+    --tint-bill-ink: 142 42% 62%;
+    --tint-fete: 38 36% 13%;
+    --tint-fete-border: 38 34% 27%;
+    --tint-fete-ink: 38 68% 64%;
+    --tint-note: 265 28% 16%;
+    --tint-note-border: 265 24% 31%;
+    --tint-note-ink: 265 50% 78%;
+  }
+
+  /* Base font size; the one-tap toggle adds .text-large to <html> to bump the
+     whole rem scale (all sizes, touch targets, and spacing scale with it). */
+  :root {
+    font-size: 16px;
+  }
+  html.text-large {
+    font-size: 22.5px;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans text-base antialiased;
+    margin: 0;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+  }
+
+  /* Every button stays at least a 60px touch target. */
+  button {
+    min-width: theme("minWidth.touch");
+    min-height: theme("minHeight.touch");
+  }
+
+  /* Visible, branded keyboard focus everywhere. */
+  :focus-visible {
+    outline: 3px solid hsl(var(--ring));
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  /* Honor reduced-motion at the platform level as a safety net. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* The Daylight hero: the Next-up card wears the sky for the current part of
+     day — sunrise, clear noon, dusk, night. Orientation, not decoration. */
+  .hero-morning {
+    background-image: linear-gradient(150deg, #ffd9a0 0%, #f9b87f 20%, #6db8cc 62%, #0c718d 100%);
+  }
+  .hero-afternoon {
+    background-image: linear-gradient(160deg, #d6ecf3 0%, #8cc7d8 42%, #1d7f9c 100%);
+  }
+  .hero-evening {
+    background-image: linear-gradient(150deg, #f9c789 0%, #e88f6a 28%, #66629e 68%, #2c3564 100%);
+  }
+  .hero-night {
+    background-image: linear-gradient(160deg, #33456e 0%, #1d2b4c 55%, #0f1830 100%);
+  }
+}

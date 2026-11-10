@@ -1,6 +1,14 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.models.medication import Medication, MedicationChange, MED_SLOTS
+from app.models.medication import (
+    Medication, MedicationChange, MED_SLOTS, SLOT_LABELS, parse_times, format_times,
+)
+
+
+def _qty(q: float) -> str:
+    whole, half = int(q), q - int(q)
+    s = ("" if whole == 0 and half else str(whole)) + ("½" if abs(half - 0.5) < 1e-6 else "")
+    return s or str(q)
 
 _SLOT_ORDER = {s: i for i, s in enumerate(MED_SLOTS)}
 
@@ -38,17 +46,22 @@ def add_med(
     dose,
     slot,
     recorded_by,
+    times=None,
     purpose=None,
     prescriber=None,
     prn=False,
     reason=None,
     photo_path=None,
 ) -> Medication:
+    schedule = times or {slot: 1.0}
+    slots_str = format_times(schedule)
+    primary = next(iter(parse_times(slots_str)), slot)  # first slot in canonical order
     m = Medication(
         person_id=person_id,
         name=name,
         dose=dose,
-        slot=slot,
+        slot=primary,
+        slots=slots_str,
         purpose=purpose,
         prescriber=prescriber,
         prn=prn,
@@ -60,7 +73,7 @@ def add_med(
         person_id=person_id,
         medication_id=m.id,
         change_type="added",
-        summary=f"Started {name} {dose} ({slot})",
+        summary=f"Started {name} {dose} ({primary})",
         reason=reason,
         recorded_by=recorded_by,
         photo_path=photo_path,
@@ -107,6 +120,54 @@ def stop_med(
         change_type="stopped",
         summary=f"Stopped {m.name}",
         reason=reason,
+        recorded_by=recorded_by,
+    )
+    db.commit()
+    db.refresh(m)
+    return m
+
+
+def set_times(
+    db: Session, *, medication_id, times, recorded_by
+) -> Medication | None:
+    """Set how many of a med are taken at each time of day. `times` is a mapping of
+    slot key -> quantity; invalid slots and non-positive quantities are dropped and
+    the result is stored in canonical order."""
+    m = db.get(Medication, medication_id)
+    if m is None:
+        return None
+    m.slots = format_times(times)
+    kept = parse_times(m.slots)
+    if kept:
+        m.slot = next(iter(kept))  # first slot in canonical order
+    labels = ", ".join(f"{SLOT_LABELS[s]} {_qty(q)}" for s, q in kept.items()) or "none"
+    _log(
+        db,
+        person_id=m.person_id,
+        medication_id=m.id,
+        change_type="note",
+        summary=f"Updated schedule for {m.name}: {labels}",
+        reason=None,
+        recorded_by=recorded_by,
+    )
+    db.commit()
+    db.refresh(m)
+    return m
+
+
+def resume(db: Session, *, medication_id, recorded_by) -> Medication | None:
+    """Re-activate a stopped medication."""
+    m = db.get(Medication, medication_id)
+    if m is None:
+        return None
+    m.active = True
+    _log(
+        db,
+        person_id=m.person_id,
+        medication_id=m.id,
+        change_type="note",
+        summary=f"Resumed {m.name}",
+        reason=None,
         recorded_by=recorded_by,
     )
     db.commit()

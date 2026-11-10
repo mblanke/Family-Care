@@ -16,5 +16,7 @@ class Appointment(Base):
     notes: Mapped[str | None] = mapped_column(nullable=True)
     recurrence: Mapped[str] = mapped_column(default="none", nullable=False)  # none | monthly
     recur_day: Mapped[int | None] = mapped_column(nullable=True)
+    # Which family member claimed the ride ("I'll drive"). Null = still needed.
+    driver_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     canceled: Mapped[bool] = mapped_column(default=False, nullable=False)

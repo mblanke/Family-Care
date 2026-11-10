@@ -9,6 +9,8 @@ export interface Occurrence {
   for_both: boolean;
   needs_ride: boolean;
   notes: string | null;
+  driver_user_id: number | null;
+  driver_name: string | null;
 }
 export interface Todo {
   id: number;
@@ -31,11 +33,20 @@ export interface Upcoming {
   days_until: number;
   turning: number | null;
 }
+export interface Note { id: number; person_id: number; author_user_id: number; author_name: string; body: string; created_at: string; }
+export interface Bill { id: number; name: string; holder: string | null; cadence: "monthly" | "annual"; month: number | null; due_day_start: number; due_day_end: number | null; active: boolean; next_due: string; paid: boolean; }
+export interface BillDue { id: number; name: string; holder: string | null; next_due: string; day_label: string; }
+export interface PickupDue { person_id: number; person_name: string; next_pickup: string; }
+export interface MedPickup { id: number; person_id: number; cadence: "weekly" | "biweekly" | "monthly"; next_pickup: string; active: boolean; }
 export interface TodayData {
   appointments: Occurrence[];
   rides_today: Occurrence[];
   open_todos: Todo[];
   upcoming_birthdays: Upcoming[];
+  new_notes_count: number;
+  bills_due: BillDue[];
+  med_pickups_due: PickupDue[];
+  checked_in_today: boolean;
 }
 export interface WeekDay {
   date: string;
@@ -59,3 +70,20 @@ export interface PersonApi {
   slug: string;
   color: string;
 }
+export type NudgeKind =
+  | "meds_due" | "ride_tomorrow" | "bp_out_of_range" | "bp_stale"
+  | "bill_due" | "pickup_due" | "note_unack" | "checkin_missing";
+export interface Nudge {
+  key: string;
+  kind: NudgeKind;
+  title: string;
+  body: string;
+  priority: number;
+  person_id: number | null;
+  deep_link: string | null;
+}
+export interface CareFeed { nudges: Nudge[]; }
+export interface SlotStatus { slot: string; due: boolean; taken: boolean; }
+export interface DayAdmin { on: string; slots: SlotStatus[]; }
+export interface FamilyPhoto { id: number; caption: string | null; created_at: string; }
+export interface Weather { temp: number; condition: string; high: number; low: number; }
