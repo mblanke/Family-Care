@@ -2,6 +2,17 @@
 
 Handoff notes between machines (Windows, Mac, Atlas). Newest entry first. No secrets.
 
+## 2026-11-09 21:11 EST — Mac (guapo) — iOS 1.2 uploaded to TestFlight
+
+- `xcodebuild -exportArchive` reported "Upload succeeded": FamilyHub **1.2 (202611092107)**, bundle id
+  `com.blanke.homeboard`, team `GWB7DQCGVD`, built from merge `de42ef1` (+ log commits). Uploaded from this Mac
+  with the Xcode account (signed in tonight), not from GitHub.
+- First two attempts failed with "PLA Update available" until the updated Apple developer agreement was accepted;
+  it took about two minutes to take effect.
+- Not verified: that the build finished processing, is on the internal testers group, and opens on a real phone
+  against the live server.
+- Still open: admin password rotation (`family-hub#101`), GitHub push blocked on private data, auto-updater off.
+
 ## 2026-11-09 21:05 EST — Mac (guapo) — merged branch DEPLOYED to Atlas
 
 - Verifier pass on merge commit `de42ef1`: DoD, migrations, backend/frontend diffs vs the live line, iOS all pass.
