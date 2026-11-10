@@ -2,6 +2,33 @@
 
 Handoff notes between machines (Windows, Mac, Atlas). Newest entry first. No secrets.
 
+## 2026-11-09 21:05 EST — Mac (guapo) — merged branch DEPLOYED to Atlas
+
+- Verifier pass on merge commit `de42ef1`: DoD, migrations, backend/frontend diffs vs the live line, iOS all pass.
+  Its one FAIL is publishing: this branch must not go to public GitHub as-is (see below).
+- Atlas, in order: `family-hub-update.timer` **disabled** (`sudo systemctl disable --now`), DB dumped to
+  `/opt/stacks/family-hub/backup-pre-merge-20261109-205837.sql`, running images tagged
+  `family-hub-{api,mcp}:pre-merge-20261109-205837`, old (mixed) source archived at
+  `/opt/stacks/family-hub-src-pre-merge-20261109-205837.tgz`.
+- Migrations rehearsed on a throwaway `postgres:16` loaded with that dump (upgrade, downgrade to `b8c9d0e1f2a3`,
+  upgrade again), then the real deploy: source replaced with `git archive de42ef1` (backend, frontend, mcpserver,
+  scripts, docs, compose; `.env` and backups kept), `docker compose up -d --build`.
+- Result: api + mcp up, 0 restarts; `alembic current` = `c9d0e1f2a3b4`; `/healthz` 200 on the tailnet and on
+  `family.guapo613.beer`; new endpoints answer 401 JSON; row counts unchanged (13 medications, 2 people, 6 users).
+  Not checked: a logged-in walk through the live web UI (needs the real login).
+
+**Rollback**: `docker tag family-hub-api:pre-merge-20261109-205837 family-hub-api:latest` (same for mcp), restore the
+`.tgz`, `alembic downgrade b8c9d0e1f2a3` is not needed if the dump is restored instead.
+
+**Open**
+1. The auto-updater stays off. Do not re-enable it until GitHub main equals this branch, or it will overlay old
+   GitHub main onto the server again.
+2. Push to GitHub is blocked: real family names / birth dates / a doctor's contact are in `backend/app/seed.py`,
+   `docs/reference-family-birthdays.md`, and in this branch's history (`0cc6712` onward). Removing them from the tip
+   is not enough. Options: make `mblanke/Family-Care` private first, or push a squashed, scrubbed tree.
+3. TestFlight 1.2: either Xcode sign-in on this Mac + `ios/scripts/testflight.sh`, or after (2) the GitHub workflow.
+4. Rotate the admin password (`family-hub#101`): still public on GitHub.
+
 ## 2026-11-09 (late night) — Mac (guapo) — GitHub main merged into this branch
 
 Marc-Andre chose "merge GitHub first". `github` remote added (`mblanke/Family-Care`); `github/main` (`d774f1c`)
