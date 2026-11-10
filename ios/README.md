@@ -1,4 +1,4 @@
-# Home Board — native iOS app (iPhone + iPad)
+# FamilyHub — native iOS app (iPhone + iPad)
 
 Native SwiftUI client for family-hub, full feature parity with the web app.
 Talks to the same FastAPI backend over Tailscale (`https://atlas.tail8d54ec.ts.net`),
@@ -34,7 +34,23 @@ Debug-only simulator hooks (not compiled into Release): env vars `FH_AUTO_USER` 
 
 ## TestFlight
 
-Bundle ID `com.blanke.homeboard`, display name "Home Board", deployment target iOS 17.
-Archive in Xcode → upload → add family as **internal testers** (no App Review; the server
-is Tailscale-only so reviewers could never reach it). Each device needs the Tailscale app
-on the tailnet plus TestFlight.
+Bundle ID `com.blanke.homeboard`, display name "FamilyHub", deployment target iOS 17,
+light appearance only.
+
+```sh
+ios/scripts/testflight.sh              # xcodegen -> archive -> upload
+ios/scripts/testflight.sh --no-upload  # archive + export an .ipa without uploading
+```
+
+Needs the release Xcode (not the beta) signed in to the Apple developer account
+(Xcode > Settings > Accounts) and `xcodegen`. The build number is a timestamp
+(`CURRENT_PROJECT_VERSION=YYYYMMDDHHMM`), so every upload is accepted. Bump
+`MARKETING_VERSION` in `project.yml` for a new version.
+
+**TestFlight builds expire 90 days after upload** — re-run the script to renew.
+After upload, check App Store Connect > TestFlight that the build is on the internal
+testers group (no App Review; the server is Tailscale-only so reviewers could never
+reach it). Each device needs the Tailscale app on the tailnet plus TestFlight.
+
+`.github/workflows/testflight.yml` is not in use: the repo lives on the self-hosted git
+server, which has no macOS runner.
