@@ -2,6 +2,33 @@
 
 Handoff notes between machines (Windows, Mac, Atlas). Newest entry first. No secrets.
 
+## 2026-11-09 (night) — Mac (guapo) — deploy to Atlas STOPPED before any change
+
+Nothing was changed on Atlas. Read-only inspection found three lines of work that were never joined:
+
+| Line | Where | Has |
+|---|---|---|
+| modernize | `origin/ui/modernize-2026` on git.guapo613.beer; **the running api image (built 2026-07-16), DB at `b8c9d0e1f2a3`** | notes, bills, pillbox, check-in, care feed, push |
+| GitHub main | `github.com/mblanke/Family-Care` (public), head `d774f1c` 2026-09-27 | liquid metal redesign (web + iOS "1.1"), deploy workflow, Atlas auto-updater, migration `b1c4e2f9a7d3`. **Not** modernize |
+| this branch | local only | modernize + old iOS + Builds A/B |
+
+- `family-hub-update.timer` on Atlas pulls GitHub main every 5 min, copies it over `/opt/stacks/family-hub`
+  (now a mix of modernize and GitHub main files) and rebuilds. **The build has failed every run since 2026-09-26**
+  (TypeScript errors from the mixed tree), so the live site still runs the July image. If it ever succeeded it would
+  replace modernize with GitHub main, whose migrations do not know the live DB revision.
+- A hand deploy into that directory would be overlaid again within 5 minutes. Pause the timer first
+  (`sudo systemctl disable --now family-hub-update.timer`) — needs Marc-Andre's go-ahead.
+- TestFlight: GitHub Actions uploaded successfully on 2026-09-26 (version 1.1, build 1; secrets `ASC_*` are set there).
+  That build should not expire until about 2026-12-25: check the TestFlight app for it. The GitHub workflow is the
+  no-sign-in upload path (earlier note that the workflow was unusable is wrong: it runs on GitHub, not the git server).
+- Trial merge of GitHub main into this branch: 55 conflicts (27 `frontend/src`, 18 `ios/FamilyHub`, rest config).
+- **The admin password in `TodoFlowUITests.swift` is on public GitHub** (commit `05b1866`), and the site is reachable
+  publicly through DockFlare with app login as the only gate. Rotate it now (`family-hub#101`).
+
+**Decision needed:** (a) pause updater, deploy this branch now, reconcile with GitHub main later; or
+(b) merge GitHub main into this branch first (55 conflicts), then deploy and push so one source of truth feeds
+the updater and TestFlight.
+
 ## 2026-11-09 (later) — Mac (guapo) — Build B written, not deployed, not uploaded
 
 **Done** (Kanzo `family-hub#102`)
