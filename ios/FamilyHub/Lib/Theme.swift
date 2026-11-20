@@ -3,7 +3,7 @@ import UIKit
 
 /// Design tokens mirroring frontend/tailwind.config.ts and frontend/src/index.css
 /// ("liquid metal", senior-first). Rules that still hold: big text, touch targets
-/// >= 64pt, text + icon (never colour alone), person colour always beside the name.
+/// >= 64pt (48pt in the Compact size), text + icon (never colour alone), person colour always beside the name.
 enum FH {
     // Ink and ground
     static let ink = Color(hex: 0x0F1720)        // 16:1 on glass
@@ -51,7 +51,9 @@ enum FH {
     static let hugeSize: CGFloat = 48
 
     // Shape
-    static let minTouch: CGFloat = 64
+    /// Minimum touch target for the current size setting: 64pt, or 48pt in Compact.
+    /// RootView sets it (and rebuilds the tree) whenever the size changes.
+    nonisolated(unsafe) static var minTouch: CGFloat = 64
     static let cardRadius: CGFloat = 28
     static let wellRadius: CGFloat = 22
     static let squareRadius: CGFloat = 20
@@ -93,7 +95,53 @@ extension Color {
     }
 }
 
-// MARK: - Font scale ("normal" | "large" ≈ web's 16 → 22.5px root bump, i.e. ×1.4)
+// MARK: - Size scale ("compact" | "normal" | "large"), shared with the web's root font-size bump
+
+/// One setting drives text size and touch-target size.
+enum FHScale: String, CaseIterable, Comparable {
+    case compact, normal, large
+
+    /// Multiplier applied to every `fhFont` size (compact ~17pt base, normal 22pt, large ~31pt).
+    var fontFactor: CGFloat {
+        switch self {
+        case .compact: return 0.78
+        case .normal: return 1.0
+        case .large: return 1.4
+        }
+    }
+
+    /// Minimum touch target: 48pt in compact, the accessible 64pt otherwise.
+    var touch: CGFloat { self == .compact ? 48 : 64 }
+
+    var label: String {
+        switch self {
+        case .compact: return "Compact"
+        case .normal: return "Standard"
+        case .large: return "Large"
+        }
+    }
+
+    /// The size after this one in the Compact -> Standard -> Large cycle.
+    var next: FHScale {
+        let all = Self.allCases
+        return all[(all.firstIndex(of: self)! + 1) % all.count]
+    }
+
+    private var rank: Int { Self.allCases.firstIndex(of: self)! }
+    static func < (a: FHScale, b: FHScale) -> Bool { a.rank < b.rank }
+
+    /// Size for accounts with no usable stored setting: parents get the accessible layout.
+    static func roleDefault(_ role: Role?) -> FHScale { role == .parent ? .normal : .compact }
+
+    /// The stored setting, raised (never lowered) when iOS text-size accessibility is on:
+    /// xxLarge and up means at least Standard; the accessibility sizes (AX1+) mean Large.
+    static func effective(stored: String?, role: Role?, dynamicType: DynamicTypeSize) -> FHScale {
+        let chosen = stored.flatMap(FHScale.init(rawValue:)) ?? roleDefault(role)
+        let floor: FHScale = dynamicType.isAccessibilitySize ? .large
+            : (dynamicType >= .xxLarge ? .normal : .compact)
+        return max(chosen, floor)
+    }
+}
 
 private struct FontScaleKey: EnvironmentKey {
     static let defaultValue: CGFloat = 1

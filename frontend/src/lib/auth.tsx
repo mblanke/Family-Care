@@ -11,7 +11,7 @@ const Ctx = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [displayName, setDisplayName] = useState("Home Board");
+  const [displayName, setDisplayName] = useState("Family Hub");
   const [loading, setLoading] = useState(true);
 
   async function refresh() {

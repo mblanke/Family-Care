@@ -29,7 +29,7 @@ struct SummaryView: View {
                         }
                     }
                     if session.canEditSchedule {
-                        BigButton(title: "Edit allergies and conditions", icon: "square.and.pencil", variant: .secondary) {
+                        BigButton(title: "Edit birth date, allergies, conditions", icon: "square.and.pencil", variant: .secondary) {
                             showProfile = true
                         }
                     }

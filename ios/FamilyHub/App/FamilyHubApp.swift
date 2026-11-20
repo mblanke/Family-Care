@@ -8,7 +8,6 @@ struct FamilyHubApp: App {
         WindowGroup {
             RootView()
                 .environment(session)
-                .environment(\.fhScale, session.fontScale)
                 .tint(FH.brand)
                 .task { await session.restore() }
         }

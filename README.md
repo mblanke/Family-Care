@@ -59,7 +59,7 @@ Open the Tailscale URL in Safari → Share → Add to Home Screen. Opens full-sc
 
 > **Manual step:** Open `http://<atlas-tailscale-ip>:8080` in a browser, log in as admin,
 > toggle font size (page text should grow and persist after reload), confirm
-> `APP_DISPLAY_NAME` (default: "Home Board") shows in the header.
+> `APP_DISPLAY_NAME` (default: "Family Hub") shows in the header.
 
 ## v1 features
 

@@ -49,7 +49,7 @@ def test(db: Session = Depends(get_db), user: User = Depends(current_user)):
     if not get_settings().push_enabled:
         raise HTTPException(503, "Push is not configured on the server.")
     payload = {
-        "title": "Home Board",
+        "title": "Family Hub",
         "body": "Notifications are working. You'll be reminded here.",
         "url": "/",
         "tag": "test",

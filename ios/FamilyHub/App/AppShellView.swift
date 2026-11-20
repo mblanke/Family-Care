@@ -4,7 +4,7 @@ import SwiftUI
 /// iPad shows them all in a sidebar.
 enum Screen: String, CaseIterable, Identifiable, Hashable {
     case today, care, medications, lists, more
-    case summary, schedule, month, bp, contacts, birthdays, accounts
+    case summary, wounds, schedule, month, bp, contacts, birthdays, accounts
 
     var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
         case .lists: return "Lists"
         case .more: return "More"
         case .summary: return "Summary for staff"
+        case .wounds: return "Wound log"
         case .schedule: return "Schedule"
         case .month: return "Month"
         case .bp: return "Blood pressure"
@@ -33,6 +34,7 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
         case .lists: return "checklist"
         case .more: return "ellipsis.circle.fill"
         case .summary: return "doc.text.fill"
+        case .wounds: return "bandage.fill"
         case .schedule: return "calendar"
         case .month: return "calendar.badge.clock"
         case .bp: return "heart.fill"
@@ -54,8 +56,8 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
     static func moreItems(for role: Role) -> [Screen] {
         switch role {
         case .parent: return []
-        case .family: return [.summary, .schedule, .bp, .contacts, .birthdays]
-        case .admin: return [.summary, .schedule, .month, .bp, .contacts, .birthdays, .accounts]
+        case .family: return [.summary, .wounds, .schedule, .bp, .contacts, .birthdays]
+        case .admin: return [.summary, .wounds, .schedule, .month, .bp, .contacts, .birthdays, .accounts]
         }
     }
 
@@ -196,17 +198,15 @@ struct AppShellView: View {
     @ToolbarContentBuilder
     private var headerToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            let large = session.fontScale > 1
+            let size = session.storedScale
             Button {
-                Task { await session.toggleFontScale() }
+                Task { await session.setFontScale(size.next) }
             } label: {
                 HStack(spacing: 6) {
                     Text("Aa").fhDisplay(.small)
                     // Phones have no room for the words beside Sign out; the label is still read aloud.
                     if !nav.isCompact {
-                        Text(large ? "Normal text" : "Larger text").fhFont(.small, weight: .bold)
-                    } else {
-                        Image(systemName: large ? "minus" : "plus").font(.system(size: 14, weight: .heavy))
+                        Text(size.label).fhFont(.small, weight: .bold)
                     }
                 }
                 .fixedSize()
@@ -216,7 +216,7 @@ struct AppShellView: View {
                 .chrome()
             }
             .buttonStyle(PressableStyle())
-            .accessibilityLabel(large ? "Switch to normal text size" : "Switch to larger text size")
+            .accessibilityLabel("Text size: \(size.label). Tap to change")
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button {
@@ -246,6 +246,7 @@ struct AppShellView: View {
         case .lists: ListsView()
         case .more: MoreView()
         case .summary: SummaryView()
+        case .wounds: WoundsView()
         case .schedule: ScheduleView()
         case .month: MonthView()
         case .bp: BpLogView()

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Home Board auto-update for atlas.
+# Family Hub auto-update for atlas.
 #
 # Run once on atlas:
 #   curl -fsSL https://raw.githubusercontent.com/mblanke/family-care/main/scripts/atlas-autodeploy/install.sh | sudo bash
@@ -42,7 +42,7 @@ done
 
 cat > /usr/local/bin/family-hub-update <<'UPDATER'
 #!/usr/bin/env bash
-# Pulls the latest Home Board code from GitHub and rebuilds when main changes.
+# Pulls the latest Family Hub code from GitHub and rebuilds when main changes.
 set -euo pipefail
 . /etc/default/family-hub-update
 STATE_DIR=/var/lib/family-hub-update
@@ -95,7 +95,7 @@ chmod 755 /usr/local/bin/family-hub-update
 
 cat > /etc/systemd/system/family-hub-update.service <<'UNIT'
 [Unit]
-Description=Update Home Board from GitHub and rebuild
+Description=Update Family Hub from GitHub and rebuild
 Wants=network-online.target
 After=network-online.target docker.service
 
@@ -106,7 +106,7 @@ UNIT
 
 cat > /etc/systemd/system/family-hub-update.timer <<'UNIT'
 [Unit]
-Description=Check GitHub for Home Board updates every 5 minutes
+Description=Check GitHub for Family Hub updates every 5 minutes
 
 [Timer]
 OnBootSec=2min

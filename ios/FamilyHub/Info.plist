@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>FamilyHub</string>
+	<string>Family Hub</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -38,9 +38,9 @@
 		</dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Used to photograph a pharmacy label so the medication form can be pre-filled. Photos are reviewed by you before anything is saved.</string>
+	<string>Used to photograph a pharmacy label to pre-fill the medication form, and to take wound photos for the wound log. You review everything before it is saved.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Lets you choose an existing photo of a pharmacy label to pre-fill the medication form.</string>
+	<string>Lets you choose an existing photo of a pharmacy label or of a wound to add to the record.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Sora-SemiBold.ttf</string>

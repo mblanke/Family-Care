@@ -40,7 +40,7 @@ self.addEventListener("push", (event: PushEvent) => {
   } catch {
     data = { body: event.data?.text() };
   }
-  const title = data.title || "Home Board";
+  const title = data.title || "Family Hub";
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "",

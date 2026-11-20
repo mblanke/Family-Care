@@ -5,14 +5,15 @@ import SwiftUI
 @MainActor
 final class AppSession {
     var user: User?
-    var appDisplayName = "Home Board"
+    var appDisplayName = "Family Hub"
     var checking = true
 
     var isLoggedIn: Bool { user != nil }
     var role: Role { user?.role ?? .parent }
     var canEditSchedule: Bool { role == .admin || role == .family }
     var isAdmin: Bool { role == .admin }
-    var fontScale: CGFloat { user?.fontScale == "large" ? 1.4 : 1.0 }
+    /// The size the user picked (or their role default); RootView may raise it for iOS accessibility.
+    var storedScale: FHScale { FHScale.effective(stored: user?.fontScale, role: user?.role, dynamicType: .large) }
 
     init() {
         APIClient.shared.onAuthExpired = { [weak self] in
@@ -45,16 +46,15 @@ final class AppSession {
         user = nil
     }
 
-    func toggleFontScale() async {
-        guard var u = user else { return }
-        let next = u.fontScale == "large" ? "normal" : "large"
+    func setFontScale(_ next: FHScale) async {
+        guard var u = user, u.fontScale != next.rawValue else { return }
         struct FontIn: Encodable { var fontScale: String }
         do {
-            let _: OkOut = try await APIClient.shared.put("/api/auth/me/font-scale", FontIn(fontScale: next))
-            u.fontScale = next
+            let _: OkOut = try await APIClient.shared.put("/api/auth/me/font-scale", FontIn(fontScale: next.rawValue))
+            u.fontScale = next.rawValue
             user = u
         } catch {
-            // Toggle is cosmetic; ignore failures silently like the web does.
+            // The size is cosmetic; ignore failures silently like the web does.
         }
     }
 }

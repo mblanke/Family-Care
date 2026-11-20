@@ -18,8 +18,8 @@ export default defineConfig({
       registerType: "autoUpdate",
       injectManifest: { globPatterns: ["**/*.{js,css,html,woff,woff2,png,svg,ico}"] },
       manifest: {
-        name: "Home Board",
-        short_name: "Home Board",
+        name: "Family Hub",
+        short_name: "Family Hub",
         display: "standalone",
         background_color: "#e6e9ee",
         theme_color: "#0e7490",

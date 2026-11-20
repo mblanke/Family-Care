@@ -33,7 +33,7 @@ export function Login() {
           <span className="grid h-16 w-16 place-content-center rounded-2xl bg-primary/10 text-primary">
             <HeartHandshake className="h-9 w-9" />
           </span>
-          <h1 className="font-display text-huge font-bold">Home Board</h1>
+          <h1 className="font-display text-huge font-bold">Family Hub</h1>
           <p className="text-base text-muted-foreground">Sign in to the family hub.</p>
         </div>
 

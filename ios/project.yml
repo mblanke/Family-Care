@@ -20,7 +20,7 @@ targets:
     info:
       path: FamilyHub/Info.plist
       properties:
-        CFBundleDisplayName: FamilyHub
+        CFBundleDisplayName: Family Hub
         CFBundleShortVersionString: $(MARKETING_VERSION)
         # Set per build (CI run number, or a timestamp from scripts/testflight.sh);
         # TestFlight rejects a repeated build number.
@@ -44,8 +44,8 @@ targets:
           - UIInterfaceOrientationPortrait
         # Standard HTTPS only — exempt from export-compliance questioning.
         ITSAppUsesNonExemptEncryption: false
-        NSCameraUsageDescription: Used to photograph a pharmacy label so the medication form can be pre-filled. Photos are reviewed by you before anything is saved.
-        NSPhotoLibraryUsageDescription: Lets you choose an existing photo of a pharmacy label to pre-fill the medication form.
+        NSCameraUsageDescription: Used to photograph a pharmacy label to pre-fill the medication form, and to take wound photos for the wound log. You review everything before it is saved.
+        NSPhotoLibraryUsageDescription: Lets you choose an existing photo of a pharmacy label or of a wound to add to the record.
         # Server lives on the Tailscale tailnet over plain HTTP (no public exposure).
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false

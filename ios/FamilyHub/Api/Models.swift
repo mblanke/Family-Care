@@ -374,6 +374,108 @@ struct ScanResult: Codable {
     var candidates: [ScanCandidate]
 }
 
+// MARK: - Wound log
+
+struct Wound: Codable, Identifiable, Hashable {
+    var id: Int
+    var personId: Int
+    var site: String
+    var laterality: String      // left | right | na
+    var firstNoticed: String?
+    var cause: String?
+    var carePlan: String?
+    var status: String          // open | healed
+    var healedAt: String?
+    var createdAt: String
+}
+
+struct WoundIn: Codable {
+    var site: String
+    var laterality: String = "na"
+    var firstNoticed: String?
+    var cause: String?
+    var carePlan: String?
+    var status: String?         // only sent on update
+}
+
+/// Fixed wording for warning signs a person ticked. The app never decides this itself.
+struct WoundFlags: Codable, Hashable {
+    var level: String           // none | same_day | emergency
+    var message: String?
+    var reasons: [String]
+}
+
+struct WoundPhotoRef: Codable, Identifiable, Hashable {
+    var id: Int
+    var kind: String            // closeup | context
+}
+
+struct WoundEntry: Codable, Identifiable, Hashable {
+    var id: Int
+    var recordedAt: String
+    var source: String          // caregiver | clinic
+    var lengthCm: Double?
+    var widthCm: Double?
+    var depthCm: Double?
+    var areaCm2: Double?
+    var tissue: String?
+    var drainageAmount: String?
+    var drainageColour: String?
+    var odour: Bool?
+    var redness: Bool?
+    var rednessCm: Double?
+    var warmth: Bool?
+    var swelling: Bool?
+    var maceration: Bool?
+    var pain: Int?
+    var tempC: Double?
+    var glucoseMmol: Double?
+    var dressing: String?
+    var offloadingWorn: Bool?
+    var signs: [String]
+    var clinicianNote: String?
+    var note: String?
+    var flags: WoundFlags
+    var photos: [WoundPhotoRef]
+}
+
+struct WoundEntryIn: Codable {
+    var recordedAt: String?     // local wall-clock, like appointments; the server default is UTC
+    var source: String = "caregiver"
+    var lengthCm: Double?
+    var widthCm: Double?
+    var depthCm: Double?
+    var tissue: String?
+    var drainageAmount: String?
+    var drainageColour: String?
+    var odour: Bool?
+    var redness: Bool?
+    var rednessCm: Double?
+    var warmth: Bool?
+    var swelling: Bool?
+    var maceration: Bool?
+    var pain: Int?
+    var tempC: Double?
+    var glucoseMmol: Double?
+    var dressing: String?
+    var offloadingWorn: Bool?
+    var signs: [String] = []
+    var clinicianNote: String?
+    var note: String?
+}
+
+struct WoundDetail: Codable {
+    var wound: Wound
+    var entries: [WoundEntry]   // newest first
+}
+
+struct WoundSign: Codable, Identifiable, Hashable {
+    var key: String
+    var label: String
+    var level: String           // same_day | emergency
+    var id: String { key }
+}
+
 struct OkOut: Codable { var ok: Bool }
 struct RemovedOut: Codable { var removed: Int }
 

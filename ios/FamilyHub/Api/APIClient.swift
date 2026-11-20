@@ -84,10 +84,11 @@ final class APIClient: @unchecked Sendable {
         try await send(method: "DELETE", path: path, body: nil as Empty?)
     }
 
-    /// Multipart upload for the label scan (field name must be `file`).
-    func upload<T: Decodable>(_ path: String, imageData: Data, filename: String = "label.jpg",
+    /// Multipart upload for the label scan and wound photos (field name must be `file`).
+    func upload<T: Decodable>(_ path: String, query: [URLQueryItem] = [], imageData: Data,
+                              filename: String = "label.jpg",
                               mimeType: String = "image/jpeg") async throws -> T {
-        var request = URLRequest(url: try url(path))
+        var request = URLRequest(url: try url(path, query: query))
         request.httpMethod = "POST"
         let boundary = "fh-\(UUID().uuidString)"
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
@@ -99,6 +100,38 @@ final class APIClient: @unchecked Sendable {
         body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
         request.httpBody = body
         return try await perform(request, retryOn401: true)
+    }
+
+    /// Raw bytes for a non-JSON resource (wound photos). Same cookie auth and one re-login on 401.
+    func getData(_ path: String) async throws -> Data {
+        let request = URLRequest(url: try url(path))
+        do {
+            return try await dataOnce(request)
+        } catch let error as APIError where error.isAuthFailure {
+            guard let creds = Keychain.loadCredentials() else {
+                await MainActor.run { self.onAuthExpired?() }
+                throw error
+            }
+            do {
+                try await login(username: creds.username, password: creds.password)
+            } catch {
+                await MainActor.run { self.onAuthExpired?() }
+                throw error
+            }
+            return try await dataOnce(request)
+        }
+    }
+
+    private func dataOnce(_ request: URLRequest) async throws -> Data {
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw APIError.notJSON }
+        guard (200..<300).contains(http.statusCode) else {
+            throw APIError.http(status: http.statusCode, detail: "Request failed (\(http.statusCode))")
+        }
+        // The SPA catch-all answers unknown paths with HTML 200; a photo is never text.
+        let contentType = http.value(forHTTPHeaderField: "Content-Type") ?? ""
+        guard contentType.hasPrefix("image/") else { throw APIError.notJSON }
+        return data
     }
 
     // MARK: - Auth
