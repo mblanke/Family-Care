@@ -2,7 +2,7 @@
 // The bar lives in the layout flow (not position:fixed) so it can never overlap
 // content, and stays in the exact same place every visit — key for relearning.
 import { motion } from "framer-motion";
-import { Home, ListChecks, ShoppingCart, Pill, HeartPulse, Phone, NotebookPen, type LucideIcon } from "lucide-react";
+import { Home, ListChecks, ShoppingCart, Pill, HeartPulse, Bandage, Phone, NotebookPen, type LucideIcon } from "lucide-react";
 import { Today } from "../screens/Today";
 import { TodoScreen } from "../screens/TodoScreen";
 import { GroceryScreen } from "../screens/GroceryScreen";
@@ -10,18 +10,20 @@ import { Medications } from "../screens/Medications";
 import { BpLog } from "../screens/BpLog";
 import { Contacts } from "../screens/Contacts";
 import { Notes } from "../screens/Notes";
+import { Wounds } from "../screens/Wounds";
 import { usePrefersReducedMotion } from "@/lib/motion";
 import { useTabParam } from "@/lib/useTabParam";
 import { useIdleReturn } from "@/lib/useIdleReturn";
 import { cn } from "@/lib/utils";
 
-type Tab = "today" | "todo" | "grocery" | "meds" | "bp" | "contacts" | "notes";
+type Tab = "today" | "todo" | "grocery" | "meds" | "bp" | "wounds" | "contacts" | "notes";
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "today", label: "Today", icon: Home },
   { id: "todo", label: "To-do", icon: ListChecks },
   { id: "grocery", label: "Grocery", icon: ShoppingCart },
   { id: "meds", label: "Meds", icon: Pill },
   { id: "bp", label: "BP", icon: HeartPulse },
+  { id: "wounds", label: "Wound", icon: Bandage },
   { id: "contacts", label: "Contacts", icon: Phone },
   { id: "notes", label: "Notes", icon: NotebookPen },
 ];
@@ -48,6 +50,7 @@ export function ParentLayout() {
           {tab === "grocery" && <GroceryScreen />}
           {tab === "meds" && <Medications />}
           {tab === "bp" && <BpLog />}
+          {tab === "wounds" && <Wounds />}
           {tab === "contacts" && <Contacts />}
           {tab === "notes" && <Notes />}
         </div>

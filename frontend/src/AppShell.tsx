@@ -12,7 +12,7 @@ import { ALargeSmall, LogOut } from "lucide-react";
 
 export function AppShell() {
   const { user, displayName, logout } = useAuth();
-  const { scale, toggle } = useFontScale();
+  const { cycle, label } = useFontScale();
   const isParent = user?.role === "parent";
 
   return (
@@ -23,11 +23,11 @@ export function AppShell() {
           <Button
             variant="outline"
             size="sm"
-            onClick={toggle}
-            aria-label={scale === "large" ? "Use normal text size" : "Use larger text size"}
+            onClick={() => void cycle()}
+            aria-label={`Text size: ${label}. Tap to change`}
           >
             <ALargeSmall />
-            <span className="hidden sm:inline">{scale === "large" ? "Normal" : "Larger"}</span>
+            <span className="hidden sm:inline">{label}</span>
           </Button>
           <Button variant="outline" size="sm" onClick={logout} aria-label="Sign out">
             <LogOut />

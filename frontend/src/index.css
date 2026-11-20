@@ -138,6 +138,15 @@
   html.text-large {
     font-size: 22.5px;
   }
+  /* Compact: standard sizes for caregivers (16.5px base text, 46px touch targets).
+     Parents keep the default; see the 2026-11-20 amendment in the overview doc. */
+  :root {
+    --touch: 64px;
+  }
+  html.text-compact {
+    font-size: 12px;
+    --touch: 46px;
+  }
 
   * {
     @apply border-border;
@@ -164,7 +173,7 @@
     @apply font-display;
   }
 
-  /* Every button stays at least a 60px touch target. */
+  /* Every button stays at least one touch target tall (64px; 46px in compact). */
   button {
     min-width: theme("minWidth.touch");
     min-height: theme("minHeight.touch");

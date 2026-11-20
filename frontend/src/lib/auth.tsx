@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { api } from "../api/client";
 
 export interface User { id: number; username: string; display_name: string;
-  role: "admin" | "family" | "parent"; font_scale: "normal" | "large"; person_id: number | null; }
+  role: "admin" | "family" | "parent"; font_scale: "compact" | "normal" | "large"; person_id: number | null; }
 
 interface AuthState { user: User | null; displayName: string; loading: boolean;
   login: (u: string, p: string) => Promise<void>; logout: () => Promise<void>; refresh: () => Promise<void>; }

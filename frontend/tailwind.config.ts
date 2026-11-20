@@ -13,6 +13,9 @@ export default {
       },
       fontSize: {
         // Large by design; scales with the rem-based .text-large toggle.
+        // Small labels keep a readable floor when compact mode shrinks the rem scale.
+        xs: ["max(12px, 0.75rem)", { lineHeight: "1.4" }],
+        sm: ["max(13px, 0.875rem)", { lineHeight: "1.45" }],
         base: ["1.375rem", { lineHeight: "1.5" }], // 22px
         big: ["1.875rem", { lineHeight: "1.4" }], // 30px
         title: ["2rem", { lineHeight: "1.3" }], // 32px
@@ -80,8 +83,8 @@ export default {
         dialog: "inset 0 1px 0 rgba(255,255,255,1), 0 40px 90px rgba(15,23,32,.35)",
         focus: "0 0 0 4px hsl(var(--ring) / 0.30)",
       },
-      minWidth: { touch: "64px" },
-      minHeight: { touch: "64px" },
+      minWidth: { touch: "var(--touch)" },   // 64px, or 46px in compact mode (index.css)
+      minHeight: { touch: "var(--touch)" },
       spacing: { touch: "12px" },
       keyframes: {
         "accordion-down": {

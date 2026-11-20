@@ -10,6 +10,7 @@ import {
   Cake,
   Pill,
   HeartPulse,
+  Bandage,
   Users,
   Phone,
   NotebookPen,
@@ -30,6 +31,7 @@ import { Contacts } from "../screens/Contacts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Notes } from "../screens/Notes";
 import { Bills } from "../screens/Bills";
+import { Wounds } from "../screens/Wounds";
 import { useTabParam } from "@/lib/useTabParam";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +57,7 @@ type Tab =
   | "birthdays"
   | "meds"
   | "bp"
+  | "wounds"
   | "accounts"
   | "contacts"
   | "notes"
@@ -67,6 +70,7 @@ const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: "todo", label: "To-do", icon: ListChecks },
   { id: "meds", label: "Medications", icon: Pill },
   { id: "bp", label: "Blood Pressure", icon: HeartPulse },
+  { id: "wounds", label: "Wound Log", icon: Bandage },
   { id: "bills", label: "Bills", icon: Receipt },
   { id: "grocery", label: "Grocery", icon: ShoppingCart },
   { id: "birthdays", label: "Birthdays", icon: Cake },
@@ -148,6 +152,7 @@ export function AdminLayout() {
           {tab === "birthdays" && <Birthdays canEdit />}
           {tab === "meds" && <Medications />}
           {tab === "bp" && <BpLog />}
+          {tab === "wounds" && <Wounds />}
           {tab === "accounts" && (
             <Suspense fallback={<LazyFallback />}>
               <Accounts />
