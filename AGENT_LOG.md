@@ -2,6 +2,29 @@
 
 Handoff notes between machines (Windows, Mac, Atlas). Newest entry first. No secrets.
 
+## 2026-11-20 15:45 EST — Mac (guapo) — wound-log branch DEPLOYED to Atlas; TestFlight 1.3 archived, upload blocked
+
+- **Atlas** now runs `claude/wound-log-on-live` @ `121184a` (source via `git archive`, `.env` and backups kept).
+  Before: on-host source verified byte-identical to `a549d58`; DB dumped to
+  `/opt/stacks/family-hub/backup-pre-wound-20261120-153444.sql`; images tagged
+  `family-hub-{api,mcp}:pre-wound-20261120-153444`; old source at `~/family-hub-src-pre-wound-20261120-153444.tgz`
+  (home folder: `/opt/stacks` is not writable without sudo).
+- Migrations rehearsed on a throwaway `postgres:16` loaded with that dump (upgrade, downgrade to `c9d0e1f2a3b4`,
+  upgrade): clean. `alembic check` there reports one drift that predates this work (`medications.slots` nullable).
+- Result: api + mcp up, 0 restarts; `alembic current` = `e1f2a3b4c5d6`; `/healthz` 200 locally and on
+  `family.guapo613.beer`; wound endpoints answer 401 JSON; rows unchanged (6 users, 2 people, 13 medications);
+  admin/family accounts now `compact`, parents `normal`; `family-hub_woundphotos` volume created and writable.
+- `.env` on Atlas: `APP_DISPLAY_NAME="Family Hub"` (backup `.env.bak.20261120-153444`). The old value was unquoted,
+  which is why `. ./.env` fails in a shell there.
+- Not checked: a logged-in walk through the live web UI.
+- **Rollback**: `docker tag family-hub-api:pre-wound-20261120-153444 family-hub-api:latest` (same for mcp), restore the
+  `.tgz`, restore the dump (or `alembic downgrade c9d0e1f2a3b4` with the new image before swapping back).
+- **TestFlight 1.3**: version bumped (`951488e`); `bash ios/scripts/testflight.sh` archived build `202611201537`
+  (`ios/build/FamilyHub.xcarchive`) but the upload failed: "exportArchive Failed to Use Accounts — App Store
+  Connect access for GWB7DQCGVD is required". Xcode's Apple account session needs signing in again
+  (Xcode > Settings > Accounts), then re-run the script. Note the script is not executable; call it with `bash`.
+- `family-hub-update.timer` is still disabled; the branch is still not pushed anywhere.
+
 ## 2026-11-20 15:10 EST — Mac (guapo) — wound log, Compact size, Family Hub name + icon (branch `claude/wound-log-on-live`)
 
 Branch `claude/wound-log-on-live`, cut from `claude/testflight-update-features-d7150d` @ `a549d58`. **Not deployed, not
