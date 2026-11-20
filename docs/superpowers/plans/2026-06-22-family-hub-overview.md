@@ -71,6 +71,21 @@ always attributed to the doctor, factual wording, no pass/fail color, no alerts.
 "normal." Medication & BP features are **records**, not clinical tools. Append-only history is
 never overwritten or deleted; corrections are new entries.
 
+**Amendments (2026-11-20, decided by the operator):**
+- *Sizing.* The large accessibility sizes (22px text, 64px targets) now apply to the `normal` and
+  `large` size settings. A third setting, `compact` (about 17px base text, 46-48px targets), is the
+  default for admin/family accounts. Parents default to `normal`. iOS raises the size automatically
+  when the system text size is xxLarge (-> at least `normal`) or an accessibility size (-> `large`)
+  and never lowers a chosen setting. The web has no automatic detection; it follows the per-user setting.
+- *Wound log — the one exception to "no alerts".* A wound entry carries a tick-list of warning
+  signs. If a person ticks any, the app shows fixed wording ("These are signs to report to the
+  wound-care team today" / "…to get emergency care for now") with the person's contacts, labelled
+  as a general checklist that the care team's own instructions override. The wording lives in one
+  file, `backend/app/services/wound_signs.py`. It reacts **only** to ticked signs: never to
+  measurements, trends or photos, and it never scores or grades a wound. Wound photos are stored
+  on the server and are **never** sent to a vision model. Everything else in the wound log is a
+  record under the rules above (append-only entries; corrections are new entries).
+
 **Build conventions:**
 - TypeScript **strict** on the frontend; type hints on the backend.
 - Keep the data model small and obvious. Don't over-normalize.

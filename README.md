@@ -185,3 +185,26 @@ Added for hospital admissions (native iOS app first; web screens to follow).
 
 Same clinical boundary as the rest of the app: it records and displays what was entered and never
 computes, suggests or interprets. Migration `c9d0e1f2a3b4` is additive.
+
+## Text size and wound log
+
+- **Text size** — every account has a size setting: Compact (standard sizes; default for
+  admin/family), Standard (the large accessible layout; default for parents) or Large. One tap on
+  the "Aa" button in the header steps through them. On iOS the app also enlarges itself when the
+  system text size is set to xxLarge or an accessibility size.
+- **Wound log** — per wound: dated entries with photos, length × width, wound bed, drainage,
+  surrounding skin, pain, temperature, glucose, dressing and a tick-list of warning signs, plus
+  a printable report for the clinic. Admin and family log; on the web a parent can view their own
+  (the iOS parent layout has no wound tab yet). It is a record: the app never grades a wound or
+  reads a photo. The only advice-like wording is the fixed text shown when someone ticks a warning
+  sign (see the 2026-11-20 amendment in `docs/superpowers/plans/2026-06-22-family-hub-overview.md`).
+- **Date of birth, allergies, conditions** — on iOS: More → Summary for staff → "Edit birth date,
+  allergies, conditions". The web has no profile screen yet (`family-hub#106`).
+
+### Backup: wound photos
+
+Wound photos live in the `woundphotos` Docker volume (`/data/wound-photos`) and are never sent
+to any model or outside service. Back them up alongside the database:
+```bash
+docker run --rm -v family-hub_woundphotos:/v -v "$PWD":/out alpine tar czf /out/woundphotos-$(date +%F).tgz -C /v .
+```

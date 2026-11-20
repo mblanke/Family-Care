@@ -10,7 +10,7 @@ return HTML 200, never a JSON 404.
   (signed, 30-day, no Secure flag, SameSite=Lax; no CSRF anywhere)
 - `POST /api/auth/logout` → `{ok}`
 - `GET /api/auth/me` → `{user, app_display_name}`
-- `PUT /api/auth/me/font-scale {font_scale: "normal"|"large"}` → `{ok}`
+- `PUT /api/auth/me/font-scale {font_scale: "compact"|"normal"|"large"}` → `{ok}` (422 otherwise). New admin/family accounts default to `compact`, parents to `normal`.
 - Errors: 401 `{"detail":"Not authenticated"}`, 403 `{"detail":"Forbidden"}`, 422 pydantic
 
 Roles: `admin | family | parent`. Server enforces per route; UI gating is cosmetic.
@@ -41,6 +41,9 @@ history `recorded_at`) are naive UTC — a web quirk mirrored, not fixed.
 | Care log | `GET /api/people/{pid}/notes?kind=` → `[Note]`; `POST` same path `{body, kind, staff_name?, occurred_at?}`; `POST /api/notes/{id}/resolve {resolved}` (questions and discharge items only, else 422); `DELETE /api/notes/{id}` (author or admin). `kind`: `note|update|question|fall|discharge` (default `note`). `created_at`/`resolved_at` are naive UTC; `occurred_at` is local wall-clock as entered | any role |
 | Hospital stays | `GET /api/people/{pid}/stays` (newest first; `discharged_on: null` = in hospital now); `POST` same path (StayIn); `PUT /api/stays/{id}` (full replace; omit `discharged_on` to re-open) | write: admin+family |
 | Profile | `PUT /api/people/{pid}/profile {date_of_birth?, allergies?, conditions?, mobility_notes?}` — full replace, empty clears. The same fields now ride on every `Person` | write: admin+family |
+| Wound log | `GET /api/people/{pid}/wounds` → `[Wound]` (open first); `POST` same path `{site, laterality: left\|right\|na, first_noticed?, cause?, care_plan?}`; `GET /api/wounds/{wid}` → `{wound, entries[]}` (newest first); `PUT /api/wounds/{wid}` (same body + optional `status: open\|healed`; omitted = unchanged); `POST /api/wounds/{wid}/entries` (EntryIn: `recorded_at?` — send local wall-clock, server default is UTC — `source: caregiver\|clinic`, `length_cm`, `width_cm`, `depth_cm`, `tissue`, `drainage_amount`, `drainage_colour`, `odour`, `redness`, `redness_cm`, `warmth`, `swelling`, `maceration`, `pain` 0–10, `temp_c`, `glucose_mmol`, `dressing`, `offloading_worn`, `signs[]`, `clinician_note`, `note`; all optional, and null means "not recorded", never "no") → entry with computed `area_cm2`, `flags {level: none\|same_day\|emergency, message, reasons[]}` and `photos[{id, kind}]`. Entries are append-only (no PUT/DELETE). `GET /api/wounds/signs` → `[{key, label, level}]` drives the tick-list; unknown keys → 422 | read: any role (parent own person only, 403 otherwise); write: admin+family |
+| Wound photos | `POST /api/wounds/entries/{eid}/photos?kind=closeup\|context` — multipart, field **`file`**; JPEG/PNG/WEBP by magic bytes (else **415**; HEIC is rejected), ≤15 MB (**413**), ≤6 per entry (**409**). `GET /api/wounds/photos/{id}` returns the **image bytes** (not JSON) behind the same cookie auth — use `APIClient.getData`. The app downsizes to 2048px before upload | as above |
+| Wound export | `GET /api/wounds/{wid}/export` returns **HTML** for browser print; the app renders its own PDF from `/wounds/{wid}` instead | as read |
 | Summary | `GET /api/people/{pid}/summary` → `{generated_at, person, current_stay, medications (active), medication_changes (30d), bp_readings (last 5), bp_target, falls (90d), open_questions, contacts (emergency + this person)}`. Facts only | any role |
 | Care feed | `GET /api/care/feed` → `{nudges:[{key, kind, title, body, priority, person_id}]}`; kinds include `in_hospital`, `questions_open`, `meds_due`, `ride_tomorrow`, `bp_out_of_range`, `bp_stale`, `pickup_due`, `bill_due`, `note_unack`, `checkin_missing` | any role |
 

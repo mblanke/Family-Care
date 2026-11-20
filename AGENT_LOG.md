@@ -2,6 +2,43 @@
 
 Handoff notes between machines (Windows, Mac, Atlas). Newest entry first. No secrets.
 
+## 2026-11-20 15:10 EST — Mac (guapo) — wound log, Compact size, Family Hub name + icon (branch `claude/wound-log-on-live`)
+
+Branch `claude/wound-log-on-live`, cut from `claude/testflight-update-features-d7150d` @ `a549d58`. **Not deployed, not
+pushed, no TestFlight build.** Kanzo `family-hub#125`.
+
+- **Wound log** (backend + web + iOS): `wounds`, `wound_entries`, `wound_photos`; routes under `/api/wounds`; photos
+  on a new `woundphotos` volume, validated by magic bytes, served only behind auth, never sent to a model. Entries
+  are append-only. Web: "Wound Log" tab (admin/family write, parent reads own). iOS: More → Wound log (admin/family).
+  Reports: HTML print page and iOS PDF.
+- **Exception to the clinical boundary** (recorded in the overview doc): ticking a warning sign shows fixed
+  "report to the wound-care team today" / "emergency care now" wording with the person's contacts. Wording lives
+  in `backend/app/services/wound_signs.py`; it never reacts to measurements or photos.
+- **Size setting**: `font_scale` gains `compact`, default for admin/family (migration moves existing ones);
+  parents stay on the 22px / 64px layout. iOS auto-enlarges for system accessibility text sizes. On iOS a size
+  change sets `FH.minTouch` and rebuilds the tree (`.id(scale)` in `RootView`); the many other fixed sizes in the
+  liquid-metal components (chips 48/52, steppers 68/80, check squares 72) were **not** scaled.
+- **Name / icon**: display name "Family Hub" (web, iOS, push); new family-illustration icon in every size. Bundle id
+  unchanged. Atlas `.env` may still set `APP_DISPLAY_NAME=Home Board` — that overrides the header text.
+- **Profile**: nothing new needed; the DOB edit already exists (iOS: More → Summary for staff). Button relabelled.
+- New guard `person_for` / `check_person_access` in `backend/app/deps.py`; only the wound routes use it so far.
+- Migrations: `c9d0e1f2a3b4` → `d0e1f2a3b4c5` (compact, data-only) → `e1f2a3b4c5d6` (wound tables). Up/down/up
+  from the live revision on SQLite; **not run on PostgreSQL**.
+- Tests: backend 256, mcpserver 18, frontend 88 + build, iOS unit 40. Web and iOS checked against a local server
+  (iPhone 17 simulator): wound list, chart, photos, entry save with warning box, compact sizing.
+- **Not verified**: Postgres migration; iOS camera / photo-picker upload on a device; PDF share sheet; iPad;
+  iOS UI tests (not run); parent account on the ported iOS build; photo capture from a phone browser.
+
+**Abandoned**: `claude/wound-monitoring-diabetic-61b8f9` was the same work built on stale `main` (36 conflicts
+with this line). Superseded by this branch; safe to delete.
+
+**Next**: rehearse the two migrations on a throwaway `postgres:16` with the live dump, deploy the backend to Atlas
+(creates the `woundphotos` volume), then build 1.3 with `ios/scripts/testflight.sh`. Ask the wound-care nurse what
+they want recorded (`family-hub#128`).
+
+**Found, not fixed**: `docker-compose.yml` has no volume for `/data/family-photos`, so Today-rotation photos are
+lost when the api container is rebuilt.
+
 ## 2026-11-09 21:30 EST — Mac (guapo) — 1.2 installed and signed in on Marc-Andre's phone
 
 - App Store Connect: the app is named "Family Care" (Apple ID 6791576079). `FamilyCare-Test Group` (internal) had
