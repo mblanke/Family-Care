@@ -52,5 +52,15 @@ def test_font_scale_persists(client):
     assert client.get("/api/auth/me").json()["user"]["font_scale"] == "large"
 
 
+def test_font_scale_accepts_three_sizes_and_rejects_others(client):
+    client.post("/api/auth/login", json={"username": "admin", "password": "pw"})
+    for size in ("compact", "normal", "large"):
+        assert client.put("/api/auth/me/font-scale", json={"font_scale": size}).status_code == 200
+        assert client.get("/api/auth/me").json()["user"]["font_scale"] == size
+    for bad in ("huge", "", "Compact"):
+        assert client.put("/api/auth/me/font-scale", json={"font_scale": bad}).status_code == 422
+    assert client.get("/api/auth/me").json()["user"]["font_scale"] == "large"
+
+
 def test_bad_login_rejected(client):
     assert client.post("/api/auth/login", json={"username": "admin", "password": "no"}).status_code == 401

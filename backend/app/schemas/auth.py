@@ -6,7 +6,7 @@ class LoginIn(BaseModel):
     password: str
 
 class FontScaleIn(BaseModel):
-    font_scale: str  # "normal" | "large"
+    font_scale: str  # "compact" | "normal" | "large"
 
 class UserOut(BaseModel):
     id: int

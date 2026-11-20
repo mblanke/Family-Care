@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_db
 from app.deps import current_user
-from app.models.user import User
+from app.models.user import User, FONT_SCALES
 from app.schemas.auth import LoginIn, FontScaleIn, UserOut
 from app.security import SESSION_COOKIE, SESSION_MAX_AGE, sign_session
 from app.services import auth as auth_service
@@ -30,7 +30,7 @@ def me(user: User = Depends(current_user)):
 
 @router.put("/me/font-scale")
 def set_font_scale(body: FontScaleIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    if body.font_scale not in ("normal", "large"):
-        raise HTTPException(status_code=422, detail="font_scale must be 'normal' or 'large'")
+    if body.font_scale not in FONT_SCALES:
+        raise HTTPException(status_code=422, detail="font_scale must be 'compact', 'normal' or 'large'")
     auth_service.set_font_scale(db, user, body.font_scale)
     return {"ok": True}

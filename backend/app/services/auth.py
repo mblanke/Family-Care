@@ -1,13 +1,14 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.models.user import User
+from app.models.user import User, default_font_scale
 from app.security import hash_password, verify_password
 
 
 def create_user(db: Session, *, username: str, password: str, display_name: str,
                 role: str, person_id: int | None = None) -> User:
     u = User(username=username, password_hash=hash_password(password),
-             display_name=display_name, role=role, person_id=person_id)
+             display_name=display_name, role=role, person_id=person_id,
+             font_scale=default_font_scale(role))
     db.add(u); db.commit(); db.refresh(u)
     return u
 

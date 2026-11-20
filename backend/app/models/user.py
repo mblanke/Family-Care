@@ -4,6 +4,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 
 ROLES = ("admin", "family", "parent")
+# One setting drives text and touch-target size on every client.
+FONT_SCALES = ("compact", "normal", "large")
+
+
+def default_font_scale(role: str) -> str:
+    """Caregivers get standard sizes; parents keep the large accessible layout."""
+    return "normal" if role == "parent" else "compact"
 Role = Literal["admin", "family", "parent"]
 
 

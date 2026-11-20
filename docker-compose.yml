@@ -31,6 +31,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - medphotos:/data/med-photos
+      - woundphotos:/data/wound-photos
     # Public access via the existing DockFlare agent: it watches these labels and
     # auto-creates the Cloudflare tunnel route + DNS. The route is published as a
     # public (`bypass`) Access app — there is NO Cloudflare email-PIN gate; the app's
@@ -64,6 +65,7 @@ services:
 volumes:
   pgdata:
   medphotos:
+  woundphotos:
 
 networks:
   # Shared with the host's existing DockFlare tunnel agent. External so this stack
