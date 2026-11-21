@@ -161,7 +161,12 @@ struct AppShellView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbarBackground(.visible, for: .navigationBar)
             }
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { detailSize = $0 }
+            // Measured behind the content and past the keyboard, so typing never flips the layout.
+            .background {
+                Color.clear
+                    .ignoresSafeArea(.keyboard)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { detailSize = $0 }
+            }
             .environment(\.fhWide, WideLayout.isWide(width: detailSize.width, height: detailSize.height,
                                                      fontFactor: fontFactor))
         }

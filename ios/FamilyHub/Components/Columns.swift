@@ -88,7 +88,8 @@ struct ColumnsLayout: Layout {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 0
+        let width = proposal.replacingUnspecifiedDimensions(by: .zero).width
+        guard width.isFinite, width > 0 else { return .zero }
         return CGSize(width: width, height: arrange(width: width, subviews: subviews).height)
     }
 

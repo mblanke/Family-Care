@@ -2,6 +2,22 @@
 
 Handoff notes between machines (Windows, Mac, Atlas). Newest entry first. No secrets.
 
+## 2026-11-21 09:30 EST — Mac (guapo) — iPad two-column layout in landscape (NOT in the uploaded 1.3 build)
+
+- Commits `2219060` and the one after it on `claude/wound-log-on-live` (Kanzo `family-hub#130`). New `ios/FamilyHub/Components/Columns.swift`:
+  `Columns`, `SplitColumns`, `CardGrid` over one custom `ColumnsLayout`; `AppShellView` measures the iPad content
+  column and sets `fhWide` (wider than tall, and width / font factor >= 760).
+- Two columns on Today, Wound log, Blood pressure, Meds, Summary, Care, Schedule, Contacts, To-do, Grocery.
+  Portrait, iPhone and the Large size stay one column in the old order. Birthdays, Accounts, Month unchanged.
+- Checked on the iPad Pro 11-inch simulator against a local test backend: landscape at Standard and Compact,
+  Large falls back to one column, rotating keeps typed state. iPhone 17 still one column. 45 unit tests pass.
+- `verifier` agent: PASS; its two findings fixed in the follow-up commit (empty contacts grid left a double gap;
+  width is now measured behind the keyboard so typing cannot flip the layout).
+- Not checked: iPad mini and 13-inch, a parent account on iPad, a real device, the on-screen keyboard case
+  (the simulator would not show it), VoiceOver order in two columns.
+- Known and left: in iPad portrait with the sidebar open, the BP range control truncates its labels (it did before).
+- This is after TestFlight build `202611210910`; it needs a new upload to reach the iPad.
+
 ## 2026-11-21 09:12 EST — Mac (guapo) — iOS 1.3 UPLOADED to TestFlight
 
 - `bash ios/scripts/testflight.sh` from `claude/wound-log-on-live` @ `a98c0ea`: archive and export succeeded,

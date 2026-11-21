@@ -26,9 +26,11 @@ struct ContactsView: View {
                     .overlay(RoundedRectangle(cornerRadius: FH.cardRadius, style: .continuous)
                                 .strokeBorder(FH.danger.opacity(0.4), lineWidth: 2))
                 }
-                CardGrid {
-                    ForEach(regular) { contact in
-                        Card { contactBody(contact) }
+                if !regular.isEmpty {
+                    CardGrid {
+                        ForEach(regular) { contact in
+                            Card { contactBody(contact) }
+                        }
                     }
                 }
                 if contacts.isEmpty {
