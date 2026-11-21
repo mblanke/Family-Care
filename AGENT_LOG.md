@@ -2,6 +2,15 @@
 
 Handoff notes between machines (Windows, Mac, Atlas). Newest entry first. No secrets.
 
+## 2026-11-21 09:12 EST — Mac (guapo) — iOS 1.3 UPLOADED to TestFlight
+
+- `bash ios/scripts/testflight.sh` from `claude/wound-log-on-live` @ `a98c0ea`: archive and export succeeded,
+  "Upload succeeded", version 1.3 build `202611210910`. Apple was still processing it when this was written;
+  not yet seen in the TestFlight app, and nothing in it has been checked on a real device.
+- The earlier failures were because Xcode had no Apple account registered at all (empty account list), not an
+  expired session. Fixed by the user signing in under Xcode > Settings > Accounts.
+- Next: iPad landscape layout (user asked for a better horizontal view).
+
 ## 2026-11-20 15:45 EST — Mac (guapo) — wound-log branch DEPLOYED to Atlas; TestFlight 1.3 archived, upload blocked
 
 - **Atlas** now runs `claude/wound-log-on-live` @ `121184a` (source via `git archive`, `.env` and backups kept).
