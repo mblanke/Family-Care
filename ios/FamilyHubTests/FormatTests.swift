@@ -85,3 +85,29 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(result.candidates.first?.name, "Metformin")
     }
 }
+
+final class WideLayoutTests: XCTestCase {
+    func testLandscapeIpadGetsTwoColumns() {
+        // 11-inch iPad sideways with the sidebar showing, Standard and Compact text.
+        XCTAssertTrue(WideLayout.isWide(width: 874, height: 760, fontFactor: 1.0))
+        XCTAssertTrue(WideLayout.isWide(width: 813, height: 680, fontFactor: 0.78))
+    }
+
+    func testPortraitStaysOneColumn() {
+        XCTAssertFalse(WideLayout.isWide(width: 834, height: 1100, fontFactor: 0.78))
+    }
+
+    func testLargeTextStaysOneColumn() {
+        XCTAssertFalse(WideLayout.isWide(width: 1046, height: 950, fontFactor: 1.4))
+    }
+
+    func testUnmeasuredIsNotWide() {
+        XCTAssertFalse(WideLayout.isWide(width: 0, height: 0, fontFactor: 1.0))
+    }
+
+    func testRowsFillInReadingOrder() {
+        XCTAssertEqual(WideLayout.rows(count: 5, columns: 2), [0..<2, 2..<4, 4..<5])
+        XCTAssertEqual(WideLayout.rows(count: 3, columns: 1), [0..<1, 1..<2, 2..<3])
+        XCTAssertEqual(WideLayout.rows(count: 0, columns: 2), [])
+    }
+}

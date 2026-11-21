@@ -75,71 +75,86 @@ struct SummaryContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: style == .screen ? 16 : 12) {
-            block("About") {
-                line("Name", summary.person.name)
-                line("Date of birth", summary.person.dateOfBirth.map { Format.birthDate($0) })
-                line("Allergies", summary.person.allergies)
-                line("Conditions", summary.person.conditions)
-                line("Mobility", summary.person.mobilityNotes)
-            }
-
-            if let stay = summary.currentStay {
-                block("Current hospital stay") {
-                    line("Where", stay.whereLine)
-                    line("Admitted", Format.shortDay(stay.admittedOn))
-                    line("Reason", stay.reason)
-                }
-            }
-
-            block("Current medications (\(summary.medications.count))") {
-                if summary.medications.isEmpty { empty("None recorded.") }
-                ForEach(summary.medications) { med in
-                    text("\(med.name) — \(med.dose)", bold: true)
-                    text(SummaryText.medDetail(med), muted: true)
-                }
-            }
-
-            block("Medication changes, last 30 days") {
-                if summary.medicationChanges.isEmpty { empty("None recorded.") }
-                ForEach(summary.medicationChanges) { change in
-                    text("\(Format.shortDay(Format.utcToLocal(change.recordedAt))): \(change.summary)"
-                         + (change.reason.map { " (\($0))" } ?? ""))
-                }
-            }
-
-            block("Recent blood pressure") {
-                if let target = summary.bpTarget {
-                    text("\(target.doctorLabel)'s target: \(target.sysLow)–\(target.sysHigh) over \(target.diaLow)–\(target.diaHigh)", muted: true)
-                }
-                if summary.bpReadings.isEmpty { empty("No readings recorded.") }
-                ForEach(summary.bpReadings) { reading in
-                    text(SummaryText.reading(reading))
-                }
-            }
-
-            block("Falls, last 90 days (\(summary.falls.count))") {
-                if summary.falls.isEmpty { empty("None recorded.") }
-                ForEach(summary.falls) { fall in
-                    text("\(Format.dayAndTime(CareLog.when(fall))): \(fall.body)")
-                }
-            }
-
-            if !summary.openQuestions.isEmpty {
-                block("Questions from the family") {
-                    ForEach(summary.openQuestions) { question in
-                        text("• \(question.body)")
-                    }
-                }
-            }
-
-            block("Contacts") {
-                if summary.contacts.isEmpty { empty("None recorded.") }
-                ForEach(summary.contacts) { contact in
-                    text("\(contact.isEmergency ? "Emergency: " : "")\(contact.name) (\(ContactRole.meta(contact.role).label)): \(contact.phone)")
-                }
+            if style == .screen {
+                Columns(spacing: 16) { history } trailing: { observations }
+            } else {
+                history
+                observations
             }
 
             text("Family-kept record as of \(Format.dayAndTime(summary.generatedAt)). Not medical advice.", muted: true)
+        }
+    }
+
+    /// Who the person is and what they take.
+    @ViewBuilder
+    private var history: some View {
+        block("About") {
+            line("Name", summary.person.name)
+            line("Date of birth", summary.person.dateOfBirth.map { Format.birthDate($0) })
+            line("Allergies", summary.person.allergies)
+            line("Conditions", summary.person.conditions)
+            line("Mobility", summary.person.mobilityNotes)
+        }
+
+        if let stay = summary.currentStay {
+            block("Current hospital stay") {
+                line("Where", stay.whereLine)
+                line("Admitted", Format.shortDay(stay.admittedOn))
+                line("Reason", stay.reason)
+            }
+        }
+
+        block("Current medications (\(summary.medications.count))") {
+            if summary.medications.isEmpty { empty("None recorded.") }
+            ForEach(summary.medications) { med in
+                text("\(med.name) — \(med.dose)", bold: true)
+                text(SummaryText.medDetail(med), muted: true)
+            }
+        }
+
+        block("Medication changes, last 30 days") {
+            if summary.medicationChanges.isEmpty { empty("None recorded.") }
+            ForEach(summary.medicationChanges) { change in
+                text("\(Format.shortDay(Format.utcToLocal(change.recordedAt))): \(change.summary)"
+                     + (change.reason.map { " (\($0))" } ?? ""))
+            }
+        }
+    }
+
+    /// What has been measured and noticed, and who to call.
+    @ViewBuilder
+    private var observations: some View {
+        block("Recent blood pressure") {
+            if let target = summary.bpTarget {
+                text("\(target.doctorLabel)'s target: \(target.sysLow)–\(target.sysHigh) over \(target.diaLow)–\(target.diaHigh)", muted: true)
+            }
+            if summary.bpReadings.isEmpty { empty("No readings recorded.") }
+            ForEach(summary.bpReadings) { reading in
+                text(SummaryText.reading(reading))
+            }
+        }
+
+        block("Falls, last 90 days (\(summary.falls.count))") {
+            if summary.falls.isEmpty { empty("None recorded.") }
+            ForEach(summary.falls) { fall in
+                text("\(Format.dayAndTime(CareLog.when(fall))): \(fall.body)")
+            }
+        }
+
+        if !summary.openQuestions.isEmpty {
+            block("Questions from the family") {
+                ForEach(summary.openQuestions) { question in
+                    text("• \(question.body)")
+                }
+            }
+        }
+
+        block("Contacts") {
+            if summary.contacts.isEmpty { empty("None recorded.") }
+            ForEach(summary.contacts) { contact in
+                text("\(contact.isEmergency ? "Emergency: " : "")\(contact.name) (\(ContactRole.meta(contact.role).label)): \(contact.phone)")
+            }
         }
     }
 

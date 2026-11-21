@@ -58,15 +58,17 @@ struct GroceryView: View {
                     }
                 }
 
-                ForEach(sections, id: \.key) { section in
-                    Card(title: section.title, icon: "cart.fill") {
-                        if section.items.isEmpty {
-                            Text(filter == "all" ? "Nothing needed." : "Nothing on this list yet.")
-                                .fhFont(.base)
-                                .foregroundStyle(FH.inkSoft)
-                        }
-                        ForEach(section.items) { item in
-                            row(item)
+                CardGrid {
+                    ForEach(sections, id: \.key) { section in
+                        Card(title: section.title, icon: "cart.fill") {
+                            if section.items.isEmpty {
+                                Text(filter == "all" ? "Nothing needed." : "Nothing on this list yet.")
+                                    .fhFont(.base)
+                                    .foregroundStyle(FH.inkSoft)
+                            }
+                            ForEach(section.items) { item in
+                                row(item)
+                            }
                         }
                     }
                 }

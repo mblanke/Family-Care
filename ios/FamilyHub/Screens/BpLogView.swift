@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct BpLogView: View {
+    @Environment(\.fhWide) private var wide
     @Environment(AppSession.self) private var session
     @Environment(BannerCenter.self) private var banners
     @Environment(PeopleStore.self) private var people
@@ -24,41 +25,50 @@ struct BpLogView: View {
 
                 PersonPicker(store: people)
 
-                entryCard
-
-                HStack(spacing: 12) {
-                    SegControl(options: [("30", "30 days"), ("90", "90 days"), ("0", "All")], selection: $days)
-                        .accessibilityLabel("Time range")
-                    Toggle(isOn: $showPulse) {
-                        Text("Show pulse").fhFont(.base, weight: .bold)
+                SplitColumns {
+                    entryCard
+                } trailing: {
+                    // Half-width column: the range and the pulse switch need a line each.
+                    let controls = wide ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                        : AnyLayout(HStackLayout(spacing: 12))
+                    controls {
+                        SegControl(options: [("30", "30 days"), ("90", "90 days"), ("0", "All")], selection: $days)
+                            .accessibilityLabel("Time range")
+                        Toggle(isOn: $showPulse) {
+                            Text("Show pulse").fhFont(.base, weight: .bold)
+                        }
+                        .tint(FH.brand)
+                        .fixedSize()
                     }
-                    .tint(FH.brand)
-                    .fixedSize()
+
+                    if let view {
+                        Card(title: trendTitle) {
+                            BpChartView(readings: view.readings.reversed(), target: view.target, showPulse: showPulse)
+                        }
+
+                        exportRow
+
+                        if session.isAdmin {
+                            BigButton(title: view.target == nil ? "Set doctor's target" : "Update doctor's target",
+                                      icon: "target", variant: .secondary) {
+                                showTargetForm = true
+                            }
+                        }
+                    }
+                } tail: {
+                    if let view {
+                        Card(title: "Recent readings") {
+                            if view.readings.isEmpty {
+                                Text("No readings in this range.").fhFont(.base).foregroundStyle(FH.inkSoft)
+                            }
+                            ForEach(view.readings) { reading in
+                                readingRow(reading)
+                            }
+                        }
+                    }
                 }
 
-                if let view {
-                    Card(title: trendTitle) {
-                        BpChartView(readings: view.readings.reversed(), target: view.target, showPulse: showPulse)
-                    }
-
-                    exportRow
-
-                    if session.isAdmin {
-                        BigButton(title: view.target == nil ? "Set doctor's target" : "Update doctor's target",
-                                  icon: "target", variant: .secondary) {
-                            showTargetForm = true
-                        }
-                    }
-
-                    Card(title: "Recent readings") {
-                        if view.readings.isEmpty {
-                            Text("No readings in this range.").fhFont(.base).foregroundStyle(FH.inkSoft)
-                        }
-                        ForEach(view.readings) { reading in
-                            readingRow(reading)
-                        }
-                    }
-                } else {
+                if view == nil {
                     ProgressView().frame(maxWidth: .infinity)
                 }
 

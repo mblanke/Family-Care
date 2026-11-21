@@ -16,35 +16,37 @@ struct TodoView: View {
             VStack(alignment: .leading, spacing: 20) {
                 ScreenHeading(text: "To-do")
 
-                Card {
-                    HStack(spacing: 10) {
-                        TextField("Add an item", text: $newText)
-                            .fhField()
-                            .fhFont(.base)
-                            .onSubmit { Task { await add() } }
-                            .accessibilityLabel("New to-do item")
-                        BigButton(title: "Add", icon: "plus", fullWidth: false) {
-                            Task { await add() }
+                Columns {
+                    Card {
+                        HStack(spacing: 10) {
+                            TextField("Add an item", text: $newText)
+                                .fhField()
+                                .fhFont(.base)
+                                .onSubmit { Task { await add() } }
+                                .accessibilityLabel("New to-do item")
+                            BigButton(title: "Add", icon: "plus", fullWidth: false) {
+                                Task { await add() }
+                            }
+                            .disabled(newText.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
-                        .disabled(newText.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                }
 
-                Card {
-                    if open.isEmpty {
-                        Text("Nothing on the list. Add something above.")
-                            .fhFont(.big)
-                            .foregroundStyle(FH.inkSoft)
+                    Card {
+                        if open.isEmpty {
+                            Text("Nothing on the list. Add something above.")
+                                .fhFont(.big)
+                                .foregroundStyle(FH.inkSoft)
+                        }
+                        ForEach(open) { todo in
+                            row(todo)
+                        }
                     }
-                    ForEach(open) { todo in
-                        row(todo)
-                    }
-                }
-
-                if !done.isEmpty {
-                    Card(title: "Done", icon: "checkmark") {
-                        ForEach(done) { todo in
-                            row(todo).opacity(0.8)
+                } trailing: {
+                    if !done.isEmpty {
+                        Card(title: "Done", icon: "checkmark") {
+                            ForEach(done) { todo in
+                                row(todo).opacity(0.8)
+                            }
                         }
                     }
                 }

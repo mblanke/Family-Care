@@ -21,73 +21,79 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 20) {
                 ScreenHeading(text: "Today", sub: Format.day(Format.isoDate(Date())))
 
-                ForEach(stays) { stay in
-                    hospitalCard(stay)
-                }
-
-                if !attention.isEmpty {
-                    Card(title: "Needs attention", icon: "bell.fill") {
-                        ForEach(attention) { nudge in
-                            nudgeRow(nudge)
-                        }
+                Columns {
+                    ForEach(stays) { stay in
+                        hospitalCard(stay)
                     }
-                }
 
-                if session.canEditSchedule {
-                    quickAdd
-                }
-
-                if let data {
-                    Card(title: "Appointments", icon: "calendar") {
-                        if data.appointments.isEmpty {
-                            Text("Nothing scheduled today.").fhFont(.big)
-                        }
-                        ForEach(data.appointments) { occurrence in
-                            AppointmentCard(occurrence: occurrence, people: people.people)
+                    if !attention.isEmpty {
+                        Card(title: "Needs attention", icon: "bell.fill") {
+                            ForEach(attention) { nudge in
+                                nudgeRow(nudge)
+                            }
                         }
                     }
 
-                    if !data.openTodos.isEmpty {
-                        Card(title: "To do", icon: "checklist") {
-                            ForEach(data.openTodos.prefix(5)) { todo in
-                                HStack(spacing: 14) {
-                                    CheckSquare(done: false, itemName: todo.text) {
-                                        Task { await complete(todo) }
+                    if session.canEditSchedule {
+                        quickAdd
+                    }
+
+                    if let data {
+                        Card(title: "Appointments", icon: "calendar") {
+                            if data.appointments.isEmpty {
+                                Text("Nothing scheduled today.").fhFont(.big)
+                            }
+                            ForEach(data.appointments) { occurrence in
+                                AppointmentCard(occurrence: occurrence, people: people.people)
+                            }
+                        }
+                    }
+                } trailing: {
+                    if let data {
+                        if !data.openTodos.isEmpty {
+                            Card(title: "To do", icon: "checklist") {
+                                ForEach(data.openTodos.prefix(5)) { todo in
+                                    HStack(spacing: 14) {
+                                        CheckSquare(done: false, itemName: todo.text) {
+                                            Task { await complete(todo) }
+                                        }
+                                        Text(todo.text).fhFont(.big)
+                                        Spacer(minLength: 0)
                                     }
-                                    Text(todo.text).fhFont(.big)
-                                    Spacer(minLength: 0)
                                 }
-                            }
-                            if data.openTodos.count > 5 {
-                                BigButton(title: "See all \(data.openTodos.count)", icon: "checklist",
-                                          variant: .secondary, fullWidth: false) {
-                                    nav.go(.lists, role: session.role)
+                                if data.openTodos.count > 5 {
+                                    BigButton(title: "See all \(data.openTodos.count)", icon: "checklist",
+                                              variant: .secondary, fullWidth: false) {
+                                        nav.go(.lists, role: session.role)
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if !data.upcomingBirthdays.isEmpty {
-                        Card(title: "Coming up", icon: "birthday.cake.fill") {
-                            ForEach(data.upcomingBirthdays) { upcoming in
-                                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                                    Image(systemName: "birthday.cake.fill")
-                                        .font(.system(size: 28))
-                                        .foregroundStyle(FH.brand)
-                                        .accessibilityHidden(true)
-                                    Text(birthdayLine(upcoming)).fhFont(.big)
+                        if !data.upcomingBirthdays.isEmpty {
+                            Card(title: "Coming up", icon: "birthday.cake.fill") {
+                                ForEach(data.upcomingBirthdays) { upcoming in
+                                    HStack(alignment: .firstTextBaseline, spacing: 14) {
+                                        Image(systemName: "birthday.cake.fill")
+                                            .font(.system(size: 28))
+                                            .foregroundStyle(FH.brand)
+                                            .accessibilityHidden(true)
+                                        Text(birthdayLine(upcoming)).fhFont(.big)
+                                    }
                                 }
                             }
                         }
                     }
-                } else if loadFailed {
+                }
+
+                if data == nil && loadFailed {
                     Card {
                         InlineError(text: "Couldn't load today's plan.")
                         BigButton(title: "Try again", icon: "arrow.clockwise", variant: .secondary, fullWidth: false) {
                             Task { await load() }
                         }
                     }
-                } else {
+                } else if data == nil {
                     ProgressView().frame(maxWidth: .infinity)
                 }
             }

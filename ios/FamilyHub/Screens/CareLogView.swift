@@ -35,40 +35,42 @@ struct CareLogView: View {
                     LoadFailedCard { await load() }
                 }
 
-                stayCard
+                SplitColumns {
+                    stayCard
 
-                BigButton(title: "Add to care log", icon: "plus") { composer = filter ?? .update }
+                    BigButton(title: "Add to care log", icon: "plus") { composer = filter ?? .update }
+                } trailing: {
+                    filterChips
 
-                filterChips
-
-                if shown.isEmpty && loaded {
-                    Card {
-                        Text(filter == nil ? "Nothing logged yet." : "No \(filter!.plural.lowercased()) logged.")
-                            .fhFont(.base)
+                    if shown.isEmpty && loaded {
+                        Card {
+                            Text(filter == nil ? "Nothing logged yet." : "No \(filter!.plural.lowercased()) logged.")
+                                .fhFont(.base)
+                        }
                     }
-                }
-                ForEach(shown) { note in
-                    noteCard(note)
-                }
-
-                if Screen.sidebar(for: session.role).contains(.summary) {
-                    BigButton(title: "Summary for staff", icon: "doc.text.fill", variant: .secondary) {
-                        nav.go(.summary, role: session.role)
+                    ForEach(shown) { note in
+                        noteCard(note)
                     }
-                }
+                } tail: {
+                    if Screen.sidebar(for: session.role).contains(.summary) {
+                        BigButton(title: "Summary for staff", icon: "doc.text.fill", variant: .secondary) {
+                            nav.go(.summary, role: session.role)
+                        }
+                    }
 
-                if !pastStays.isEmpty {
-                    ForEach(pastStays) { stay in
-                        Card(title: "Earlier stay", icon: "clock.arrow.circlepath") {
-                            Text(stay.whereLine).fhFont(.base, weight: .semibold)
-                            Text("\(Format.shortDay(stay.admittedOn)) – \(Format.shortDay(stay.dischargedOn ?? ""))")
-                                .fhFont(.small).foregroundStyle(FH.inkSoft)
-                            if let reason = stay.reason, !reason.isEmpty {
-                                Text(reason).fhFont(.small).foregroundStyle(FH.inkSoft)
-                            }
-                            if session.canEditSchedule {
-                                BigButton(title: "Edit", icon: "square.and.pencil", variant: .secondary, fullWidth: false) {
-                                    stayEditor = StayEditor(stay: stay)
+                    if !pastStays.isEmpty {
+                        ForEach(pastStays) { stay in
+                            Card(title: "Earlier stay", icon: "clock.arrow.circlepath") {
+                                Text(stay.whereLine).fhFont(.base, weight: .semibold)
+                                Text("\(Format.shortDay(stay.admittedOn)) – \(Format.shortDay(stay.dischargedOn ?? ""))")
+                                    .fhFont(.small).foregroundStyle(FH.inkSoft)
+                                if let reason = stay.reason, !reason.isEmpty {
+                                    Text(reason).fhFont(.small).foregroundStyle(FH.inkSoft)
+                                }
+                                if session.canEditSchedule {
+                                    BigButton(title: "Edit", icon: "square.and.pencil", variant: .secondary, fullWidth: false) {
+                                        stayEditor = StayEditor(stay: stay)
+                                    }
                                 }
                             }
                         }

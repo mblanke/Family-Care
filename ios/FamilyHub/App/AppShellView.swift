@@ -91,6 +91,9 @@ final class Navigator {
 struct AppShellView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.fhScale) private var fontFactor
+    /// Size of the iPad content column, measured so screens know when two columns fit.
+    @State private var detailSize = CGSize.zero
     @State private var banners = BannerCenter()
     @State private var nav = Navigator()
     @State private var people = PeopleStore()
@@ -158,6 +161,9 @@ struct AppShellView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbarBackground(.visible, for: .navigationBar)
             }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { detailSize = $0 }
+            .environment(\.fhWide, WideLayout.isWide(width: detailSize.width, height: detailSize.height,
+                                                     fontFactor: fontFactor))
         }
     }
 

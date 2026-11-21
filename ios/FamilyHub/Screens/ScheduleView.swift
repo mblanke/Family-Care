@@ -43,23 +43,25 @@ struct ScheduleView: View {
                         }
                     }
 
-                    ForEach(week.days) { day in
-                        Card(title: Format.day(day.date)) {
-                            if day.appointments.isEmpty {
-                                Text("Nothing scheduled").fhFont(.base).foregroundStyle(FH.inkSoft)
-                            }
-                            ForEach(day.appointments) { occurrence in
-                                if session.canEditSchedule {
-                                    Button {
-                                        editing = occurrence
-                                        showForm = true
-                                    } label: {
+                    CardGrid {
+                        ForEach(week.days) { day in
+                            Card(title: Format.day(day.date)) {
+                                if day.appointments.isEmpty {
+                                    Text("Nothing scheduled").fhFont(.base).foregroundStyle(FH.inkSoft)
+                                }
+                                ForEach(day.appointments) { occurrence in
+                                    if session.canEditSchedule {
+                                        Button {
+                                            editing = occurrence
+                                            showForm = true
+                                        } label: {
+                                            AppointmentCard(occurrence: occurrence, people: people)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityHint("Opens the appointment to edit it")
+                                    } else {
                                         AppointmentCard(occurrence: occurrence, people: people)
                                     }
-                                    .buttonStyle(.plain)
-                                    .accessibilityHint("Opens the appointment to edit it")
-                                } else {
-                                    AppointmentCard(occurrence: occurrence, people: people)
                                 }
                             }
                         }

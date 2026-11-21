@@ -43,50 +43,52 @@ struct MedicationsView: View {
 
                 if let regimen {
                     let active = regimen.regimen.filter(\.active)
-                    if active.isEmpty {
-                        Card {
-                            Text("No medications recorded\(people.selected.map { " for \($0.name)" } ?? "").")
-                                .fhFont(.big)
-                                .foregroundStyle(FH.inkSoft)
+                    Columns {
+                        if active.isEmpty {
+                            Card {
+                                Text("No medications recorded\(people.selected.map { " for \($0.name)" } ?? "").")
+                                    .fhFont(.big)
+                                    .foregroundStyle(FH.inkSoft)
+                            }
                         }
-                    }
-                    ForEach(Self.slots, id: \.key) { slot in
-                        let meds = active.filter { $0.slot == slot.key }
-                        if !meds.isEmpty {
-                            Card(title: slot.label, icon: slot.icon) {
-                                ForEach(meds) { med in
-                                    medRow(med)
+                        ForEach(Self.slots, id: \.key) { slot in
+                            let meds = active.filter { $0.slot == slot.key }
+                            if !meds.isEmpty {
+                                Card(title: slot.label, icon: slot.icon) {
+                                    ForEach(meds) { med in
+                                        medRow(med)
+                                    }
                                 }
                             }
                         }
-                    }
-
-                    if session.isAdmin {
-                        HStack(spacing: 12) {
-                            BigButton(title: "Add medication", icon: "plus", fullWidth: false) { activeSheet = .add }
-                            BigButton(title: "Add a note", icon: "note.text", variant: .secondary, fullWidth: false) {
-                                activeSheet = .note
+                    } trailing: {
+                        if session.isAdmin {
+                            HStack(spacing: 12) {
+                                BigButton(title: "Add medication", icon: "plus", fullWidth: false) { activeSheet = .add }
+                                BigButton(title: "Add a note", icon: "note.text", variant: .secondary, fullWidth: false) {
+                                    activeSheet = .note
+                                }
+                            }
+                            if let person = people.selected {
+                                ScanReviewView(person: person) { await load() }
                             }
                         }
-                        if let person = people.selected {
-                            ScanReviewView(person: person) { await load() }
-                        }
-                    }
 
-                    Card(title: "Change history", icon: "clock.fill") {
-                        if regimen.history.isEmpty {
-                            Text("No changes recorded yet.").fhFont(.base).foregroundStyle(FH.inkSoft)
-                        }
-                        ForEach(regimen.history) { change in
-                            HStack(alignment: .top, spacing: 12) {
-                                RoundedRectangle(cornerRadius: 2)
-                                    .fill(FH.brand.opacity(0.6))
-                                    .frame(width: 4)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(Format.longDate(change.recordedAt)).fhFont(.base, weight: .bold)
-                                    Text(change.summary).fhFont(.base)
-                                    if let reason = change.reason, !reason.isEmpty {
-                                        Text("(\(reason))").fhFont(.base).foregroundStyle(FH.inkSoft).italic()
+                        Card(title: "Change history", icon: "clock.fill") {
+                            if regimen.history.isEmpty {
+                                Text("No changes recorded yet.").fhFont(.base).foregroundStyle(FH.inkSoft)
+                            }
+                            ForEach(regimen.history) { change in
+                                HStack(alignment: .top, spacing: 12) {
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(FH.brand.opacity(0.6))
+                                        .frame(width: 4)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(Format.longDate(change.recordedAt)).fhFont(.base, weight: .bold)
+                                        Text(change.summary).fhFont(.base)
+                                        if let reason = change.reason, !reason.isEmpty {
+                                            Text("(\(reason))").fhFont(.base).foregroundStyle(FH.inkSoft).italic()
+                                        }
                                     }
                                 }
                             }

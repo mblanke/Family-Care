@@ -109,56 +109,58 @@ struct WoundsView: View {
 
     @ViewBuilder
     private func detail(_ wound: Wound) -> some View {
-        Card {
-            Text(WoundFormat.title(wound)).fhFont(.big, weight: .bold)
-            if let first = wound.firstNoticed { Text("First noticed: \(first)").fhFont(.small) }
-            if let cause = wound.cause { Text("Cause: \(cause)").fhFont(.small) }
-            Text("Care plan: \(wound.carePlan ?? "Not recorded")").fhFont(.base)
-            if canWrite {
-                Button(wound.status == "healed" ? "Reopen" : "Mark healed") {
-                    Task { await setStatus(wound, wound.status == "healed" ? "open" : "healed") }
-                }
-                .fhFont(.base, weight: .bold)
-                .frame(minHeight: 44)
-            }
-        }
-
-        if canWrite {
-            BigButton(title: "Add entry", icon: "plus") { showAddEntry = true }
-        }
-
-        Card { WoundChartView(entries: entries) }
-
-        if let pair = WoundFormat.comparePair(entries) {
+        Columns {
             Card {
-                Text("Previous and latest close-up").fhFont(.base, weight: .bold)
-                HStack(alignment: .top, spacing: 10) {
-                    ForEach([pair.previous, pair.latest], id: \.id) { shot in
-                        VStack(alignment: .leading, spacing: 4) {
-                            WoundPhotoView(photoId: shot.id, label: "Close-up from \(shot.date)")
-                                .aspectRatio(1, contentMode: .fit)
-                            Text(shot.date).fhFont(.small).foregroundStyle(FH.inkSoft)
+                Text(WoundFormat.title(wound)).fhFont(.big, weight: .bold)
+                if let first = wound.firstNoticed { Text("First noticed: \(first)").fhFont(.small) }
+                if let cause = wound.cause { Text("Cause: \(cause)").fhFont(.small) }
+                Text("Care plan: \(wound.carePlan ?? "Not recorded")").fhFont(.base)
+                if canWrite {
+                    Button(wound.status == "healed" ? "Reopen" : "Mark healed") {
+                        Task { await setStatus(wound, wound.status == "healed" ? "open" : "healed") }
+                    }
+                    .fhFont(.base, weight: .bold)
+                    .frame(minHeight: 44)
+                }
+            }
+
+            if canWrite {
+                BigButton(title: "Add entry", icon: "plus") { showAddEntry = true }
+            }
+
+            Card { WoundChartView(entries: entries) }
+
+            if let pair = WoundFormat.comparePair(entries) {
+                Card {
+                    Text("Previous and latest close-up").fhFont(.base, weight: .bold)
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach([pair.previous, pair.latest], id: \.id) { shot in
+                            VStack(alignment: .leading, spacing: 4) {
+                                WoundPhotoView(photoId: shot.id, label: "Close-up from \(shot.date)")
+                                    .aspectRatio(1, contentMode: .fit)
+                                Text(shot.date).fhFont(.small).foregroundStyle(FH.inkSoft)
+                            }
                         }
                     }
                 }
             }
-        }
 
-        if let pdfURL {
-            ShareLink(item: pdfURL) {
-                Label("Share PDF with the clinic", systemImage: "square.and.arrow.up")
-                    .fhFont(.base, weight: .bold)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: FH.minTouch)
-                    .metal(.brand)
+            if let pdfURL {
+                ShareLink(item: pdfURL) {
+                    Label("Share PDF with the clinic", systemImage: "square.and.arrow.up")
+                        .fhFont(.base, weight: .bold)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: FH.minTouch)
+                        .metal(.brand)
+                }
             }
-        }
-
-        ForEach(entries) { entry in
-            entryCard(entry)
-        }
-        if entries.isEmpty {
-            Card { Text("No entries yet.").fhFont(.base) }
+        } trailing: {
+            ForEach(entries) { entry in
+                entryCard(entry)
+            }
+            if entries.isEmpty {
+                Card { Text("No entries yet.").fhFont(.base) }
+            }
         }
     }
 
