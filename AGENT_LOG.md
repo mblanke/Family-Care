@@ -2,6 +2,14 @@
 
 Handoff notes between machines (Windows, Mac, Atlas). Newest entry first. No secrets.
 
+## 2026-11-23 09:19 EST — Mac (guapo) — iOS 1.3 build with the iPad layout UPLOADED to TestFlight
+
+- `bash ios/scripts/testflight.sh` from `claude/wound-log-on-live` @ `1374ee4`: "Upload succeeded", version 1.3
+  build `202611230912`. It supersedes `202611210910` and adds the iPad two-column landscape layout (`family-hub#130`).
+- Apple was still processing it when this was written; not seen in the TestFlight app, nothing checked on a real iPad.
+- Tree clean, branch still not pushed anywhere (see the privacy note in the 2026-11-20 entries).
+- Next: user tries it on the iPad in landscape; the not-checked list in the entry below still stands.
+
 ## 2026-11-21 09:30 EST — Mac (guapo) — iPad two-column layout in landscape (NOT in the uploaded 1.3 build)
 
 - Commits `2219060` and the one after it on `claude/wound-log-on-live` (Kanzo `family-hub#130`). New `ios/FamilyHub/Components/Columns.swift`:
