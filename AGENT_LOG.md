@@ -297,3 +297,13 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
   placeholder, rotate it (signs everyone out).
 
 **Next**: medium findings in Kanzo family-hub#153. Backend has no Python lockfile, so its deps weren't checked.
+
+## 2026-12-12 (deploy) — Mac (guapo) — `main` @ 554e742
+
+- Pushed `claude/ui-ux-fixes` to `main` on both remotes (GitHub + Gitea), fast-forward. `main` is now the live line.
+- Atlas auto-deploy timer is DISABLED, so deployed by hand: DB backup
+  `/opt/stacks/family-hub/backup-pre-uiux-sec-20261212-111711.sql` (complete dump, 24 tables), `git archive`
+  into the stack dir (.env untouched), `docker compose up -d --build`. Atlas had been on 2026-11-09 code, so
+  this also shipped the wound log. Alembic at head, wound tables present, public healthz 200.
+- Atlas .env checked (lengths only): SESSION_SECRET 64, ADMIN_PASSWORD 16, MCP_TOKEN 64, all custom, mode 600.
+- Next: TestFlight 1.4 for the iOS fixes (`ios/scripts/testflight.sh`); medium findings family-hub#153.
