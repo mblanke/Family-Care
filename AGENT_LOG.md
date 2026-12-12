@@ -307,3 +307,8 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
   this also shipped the wound log. Alembic at head, wound tables present, public healthz 200.
 - Atlas .env checked (lengths only): SESSION_SECRET 64, ADMIN_PASSWORD 16, MCP_TOKEN 64, all custom, mode 600.
 - Next: TestFlight 1.4 for the iOS fixes (`ios/scripts/testflight.sh`); medium findings family-hub#153.
+
+## 2026-12-12 (TestFlight) — Mac (guapo)
+
+- iOS 1.4 build 202612121739 uploaded to TestFlight (`bash ios/scripts/testflight.sh`; the script isn't +x here).
+  Carries the UI/UX fixes. Expires ~2027-03-12.
