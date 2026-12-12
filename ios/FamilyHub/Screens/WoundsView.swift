@@ -75,7 +75,7 @@ struct WoundsView: View {
         }
         .sheet(isPresented: $showAddEntry) {
             if let wound {
-                WoundEntryForm(wound: wound) { saved in
+                WoundEntryForm(wound: wound, contacts: personContacts) { saved in
                     warning = saved.flags.level == "none" ? nil : saved.flags
                     await loadEntries()
                 }
@@ -116,11 +116,11 @@ struct WoundsView: View {
                 if let cause = wound.cause { Text("Cause: \(cause)").fhFont(.small) }
                 Text("Care plan: \(wound.carePlan ?? "Not recorded")").fhFont(.base)
                 if canWrite {
-                    Button(wound.status == "healed" ? "Reopen" : "Mark healed") {
+                    BigButton(title: wound.status == "healed" ? "Reopen" : "Mark healed",
+                              icon: wound.status == "healed" ? "arrow.uturn.backward" : "checkmark",
+                              variant: .secondary, fullWidth: false) {
                         Task { await setStatus(wound, wound.status == "healed" ? "open" : "healed") }
                     }
-                    .fhFont(.base, weight: .bold)
-                    .frame(minHeight: 44)
                 }
             }
 
@@ -145,15 +145,7 @@ struct WoundsView: View {
                 }
             }
 
-            if let pdfURL {
-                ShareLink(item: pdfURL) {
-                    Label("Share PDF with the clinic", systemImage: "square.and.arrow.up")
-                        .fhFont(.base, weight: .bold)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: FH.minTouch)
-                        .metal(.brand)
-                }
-            }
+            if let pdfURL { PDFShareButton(url: pdfURL) }
         } trailing: {
             ForEach(entries) { entry in
                 entryCard(entry)
@@ -224,7 +216,7 @@ struct WoundsView: View {
             banners.confirm(status == "healed" ? "Marked healed" : "Reopened")
             await loadWounds()
         } catch {
-            banners.error(error.localizedDescription)
+            banners.error(ErrorCopy.message(for: error))
         }
     }
 }
@@ -324,10 +316,15 @@ struct WoundFormSheet: View {
     @State private var carePlan = ""
     @State private var errorText: String?
 
+    private var canSave: Bool { !site.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var hasChanges: Bool { !(site + cause + carePlan).isEmpty || hasDate }
+
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Where is it? e.g. sole, under big toe", text: $site)
+                FieldLabel(title: "Where is it?") {
+                    TextField("e.g. sole, under big toe", text: $site).fhField()
+                }
                 Picker("Side", selection: $laterality) {
                     Text("Right").tag("right"); Text("Left").tag("left"); Text("Not applicable").tag("na")
                 }
@@ -335,11 +332,13 @@ struct WoundFormSheet: View {
                 if hasDate {
                     DatePicker("First noticed", selection: $firstNoticed, in: ...Date(), displayedComponents: .date)
                 }
-                TextField("Cause, if known", text: $cause)
+                FieldLabel(title: "Cause", optional: true) { TextField("", text: $cause).fhField() }
                 Section {
-                    TextField("Dressing, how often, offloading", text: $carePlan, axis: .vertical).lineLimit(2...5)
-                } header: {
-                    Text("Care plan from the care team")
+                    FieldLabel(title: "Care plan from the care team", optional: true) {
+                        TextField("Dressing, how often, offloading", text: $carePlan, axis: .vertical)
+                            .lineLimit(2...5)
+                            .fhField()
+                    }
                 }
                 if let errorText { InlineError(text: errorText) }
             }
@@ -349,11 +348,12 @@ struct WoundFormSheet: View {
             .navigationTitle("New wound")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { Task { await save() } }
-                        .disabled(site.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Save") { Task { await save() } }.disabled(!canSave)
                 }
+            }
+            .formSheetGuard(hasChanges: hasChanges, saveTitle: "Save wound", canSave: canSave) {
+                Task { await save() }
             }
         }
     }
@@ -368,7 +368,7 @@ struct WoundFormSheet: View {
             await onSaved(created)
             dismiss()
         } catch {
-            errorText = error.localizedDescription
+            errorText = "Couldn't save the wound. \(ErrorCopy.message(for: error))"
         }
     }
 }

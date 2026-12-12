@@ -259,3 +259,24 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
 - The app's Today title shows the server's `APP_DISPLAY_NAME` ("Home Board" by default); change it in the
   server `.env` on Atlas to match "FamilyHub".
 - Nothing pushed.
+
+## 2026-12-12 — Mac (guapo) — branch `claude/ui-ux-fixes` (cut from `claude/wound-log-on-live`)
+
+**Why:** UI/UX review (`docs/ui-ux-review-2026-12-12.md`, iOS 25/40, web 21/40), then "do it all". Kanzo `family-hub#152`.
+
+**Done**
+- Backend: `DELETE /api/bp/{id}` (parents only their own readings); `ReadingOut.recorded_by`;
+  appointment occurrences carry `recurrence`, `recur_day`, `series_start` (edits keep the series anchor).
+- Web + iOS: parent defaults to own record ("You"); BP starts empty, typed entry, Undo, delete with
+  confirm; Sign out hidden for parents / confirmed for others; text size Standard/Large for parents,
+  no wrap; pillbox on parent Today with med names; load-failure retry cards; wound warning modal (iOS),
+  drafts, grouped form; 5-tab parent nav, admin phone bottom bar, no 390px overflow; focus rings;
+  daylight night hours + dark hero; per-screen error boundary; plain error copy; recurring-edit copy.
+- DoD: frontend build + 111 tests, backend 258, iOS build + 64 unit tests (4 UI tests skipped: need creds).
+
+**Not done / next**
+1. Not deployed, not pushed, no TestFlight build. Deploy backend first (new fields are additive; older
+   apps ignore them), then upload iOS 1.4 with `ios/scripts/testflight.sh`.
+2. iOS screens other than Login not checked on a simulator against a server (local server recipe above).
+3. Known shortcuts (`// shortcut:` in code): wound drafts keep text not photos; iOS drafts in UserDefaults
+   (plain text, cleared on sign-out); unticking "monthly" on an edit collapses the series to one date.

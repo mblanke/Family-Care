@@ -40,7 +40,7 @@ final class TodoFlowUITests: XCTestCase {
 
         // Delete (through the confirm dialog)
         app.buttons["Delete \(itemText)"].firstMatch.tap()
-        let confirmRemove = app.buttons["Remove"].firstMatch
+        let confirmRemove = app.buttons["Delete"].firstMatch
         XCTAssertTrue(confirmRemove.waitForExistence(timeout: 5), "Confirm dialog did not appear")
         confirmRemove.tap()
 

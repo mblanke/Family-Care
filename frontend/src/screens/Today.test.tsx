@@ -104,4 +104,28 @@ describe("Today nudges", () => {
     await waitFor(() => screen.getByText(/Nothing scheduled today/));
     expect(screen.queryByText(/new note/i)).toBeNull();
   });
+
+  it("gives a parent the pillbox and the check-in button", async () => {
+    vi.spyOn(auth, "useAuth").mockReturnValue({ user: { id: 5, role: "parent", person_id: 2 } } as any);
+    (api.get as any) = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/today") return Promise.resolve({ ...TODAY_EMPTY, checked_in_today: false });
+      if (url.endsWith("/med-admin")) return Promise.resolve({ on: "2026-12-12", slots: [{ slot: "morning", due: true, taken: false }] });
+      return Promise.resolve([]);
+    });
+    render(<Today />);
+    expect(await screen.findByText("Today's pillbox")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /doing fine today/i })).toBeTruthy();
+    expect(screen.queryByText(/Appointments today/)).toBeNull();
+  });
+
+  it("shows family the check-in status, not the button", async () => {
+    vi.spyOn(auth, "useAuth").mockReturnValue({ user: { id: 9, role: "admin", person_id: null } } as any);
+    (api.get as any) = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve(url === "/api/today" ? { ...TODAY_EMPTY, checked_in_today: false } : []),
+    );
+    render(<Today />);
+    expect(await screen.findByText(/No check-in from the parents yet today/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /doing fine today/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /To-dos open/ })).toBeTruthy();
+  });
 });

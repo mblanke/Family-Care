@@ -7,6 +7,7 @@ struct TodoView: View {
     @State private var pendingDelete: Todo?
     @State private var editing: Todo?
     @State private var editText = ""
+    @State private var loadFailed = false
 
     private var open: [Todo] { todos.filter { !$0.done } }
     private var done: [Todo] { todos.filter { $0.done } }
@@ -14,7 +15,9 @@ struct TodoView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ScreenHeading(text: "To-do")
+                if loadFailed && todos.isEmpty {
+                    LoadFailedCard { await load() }
+                }
 
                 Columns {
                     Card {
@@ -32,7 +35,7 @@ struct TodoView: View {
                     }
 
                     Card {
-                        if open.isEmpty {
+                        if open.isEmpty && !loadFailed {
                             Text("Nothing on the list. Add something above.")
                                 .fhFont(.big)
                                 .foregroundStyle(FH.inkSoft)
@@ -64,11 +67,11 @@ struct TodoView: View {
             Button("Save") { if let todo = editing { Task { await rename(todo) } } }
             Button("Cancel", role: .cancel) {}
         }
-        .confirmationDialog("Remove this item?", isPresented: Binding(
+        .confirmationDialog("Delete this item?", isPresented: Binding(
             get: { pendingDelete != nil },
             set: { if !$0 { pendingDelete = nil } }
         ), titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
+            Button("Delete", role: .destructive) {
                 if let todo = pendingDelete { Task { await remove(todo) } }
             }
             Button("Keep it", role: .cancel) {}
@@ -85,9 +88,10 @@ struct TodoView: View {
                 .strikethrough(todo.done)
                 .foregroundStyle(todo.done ? FH.inkSoft : FH.ink)
                 .frame(maxWidth: .infinity, minHeight: FH.minTouch, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { editText = todo.text; editing = todo }
-                .accessibilityHint("Tap to edit")
+            IconButton(systemName: "pencil", label: "Edit \(todo.text)") {
+                editText = todo.text
+                editing = todo
+            }
             IconButton(systemName: "trash", label: "Delete \(todo.text)") {
                 pendingDelete = todo
             }
@@ -97,8 +101,9 @@ struct TodoView: View {
     private func load() async {
         if let list: [Todo] = try? await APIClient.shared.get("/api/todos") {
             todos = list
+            loadFailed = false
         } else if todos.isEmpty {
-            banners.error("Couldn't load the list. Please try again.")
+            loadFailed = true
         }
     }
 
@@ -145,10 +150,10 @@ struct TodoView: View {
     private func remove(_ todo: Todo) async {
         do {
             let _: OkOut = try await APIClient.shared.delete("/api/todos/\(todo.id)")
-            banners.confirm("Removed")
+            banners.confirm("Deleted")
             await load()
         } catch {
-            banners.error("Couldn't remove the item. Please try again.")
+            banners.error("Couldn't delete the item. \(ErrorCopy.message(for: error))")
         }
     }
 }

@@ -19,15 +19,7 @@ struct SummaryView: View {
                 if let summary {
                     SummaryContent(summary: summary, style: .screen)
 
-                    if let pdfURL {
-                        ShareLink(item: pdfURL) {
-                            Label("Print or share PDF", systemImage: "printer.fill")
-                                .fhFont(.base, weight: .bold)
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity, minHeight: FH.minTouch)
-                                .metal(.brand)
-                        }
-                    }
+                    if let pdfURL { PDFShareButton(url: pdfURL) }
                     if session.canEditSchedule {
                         BigButton(title: "Edit birth date, allergies, conditions", icon: "square.and.pencil", variant: .secondary) {
                             showProfile = true
@@ -266,6 +258,9 @@ struct ProfileSheet: View {
     @State private var conditions = ""
     @State private var mobility = ""
     @State private var errorText: String?
+    @State private var initial = ""
+
+    private var snapshot: String { "\(hasBirthDate)|\(birthDate)|\(allergies)|\(conditions)|\(mobility)" }
 
     var body: some View {
         NavigationStack {
@@ -293,12 +288,15 @@ struct ProfileSheet: View {
             .navigationTitle(person?.name ?? "Details")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { Task { await save() } }.disabled(person == nil)
                 }
             }
+            .formSheetGuard(hasChanges: snapshot != initial, saveTitle: "Save details", canSave: person != nil) {
+                Task { await save() }
+            }
             .onAppear {
+                defer { initial = snapshot }
                 guard let person else { return }
                 allergies = person.allergies ?? ""
                 conditions = person.conditions ?? ""
@@ -322,7 +320,7 @@ struct ProfileSheet: View {
             await onSaved()
             dismiss()
         } catch {
-            errorText = error.localizedDescription
+            errorText = "Couldn't save the details. \(ErrorCopy.message(for: error))"
         }
     }
 }

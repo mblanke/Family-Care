@@ -34,7 +34,7 @@ import {
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorState } from "@/components/QueryState";
 import { contactSchema, type ContactForm } from "@/lib/schemas";
-import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 
 interface Contact {
   id: number;
@@ -60,14 +60,14 @@ function ContactCard({ c, canEdit, onDelete }: { c: Contact; canEdit: boolean; o
   const RoleIcon = r.icon;
   return (
     <Card className="flex flex-col gap-3 p-4">
-      <div className="flex items-center gap-3">
-        <span className="flex-1 text-big font-bold">{c.name}</span>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="min-w-0 flex-1 break-words text-big font-bold">{c.name}</span>
         <Badge variant="outline">
           <RoleIcon className="h-5 w-5" /> {r.label}
         </Badge>
       </div>
       {c.notes && <p className="text-base text-muted-foreground">{c.notes}</p>}
-      <Button asChild variant="confirm" className="w-full">
+      <Button asChild variant="confirm" className="w-full whitespace-normal text-center">
         <a href={`tel:${c.phone}`} aria-label={`Call ${c.name}`}>
           <Phone /> Call {c.name}
         </a>
@@ -84,7 +84,7 @@ function ContactCard({ c, canEdit, onDelete }: { c: Contact; canEdit: boolean; o
       )}
       {canEdit && (
         <Button variant="ghost" size="sm" onClick={() => onDelete(c)} className="self-start">
-          <Trash2 /> Remove
+          <Trash2 /> Delete
         </Button>
       )}
     </Card>
@@ -110,7 +110,7 @@ export function Contacts() {
     onDone: () => form.reset(EMPTY_FORM),
   });
   const remove = useApiMutation((c: Contact) => api.delete(`/api/contacts/${c.id}`), {
-    success: "Contact removed",
+    success: "Contact deleted",
     invalidate: [keys.contacts],
     onDone: () => setToDelete(null),
   });
@@ -161,8 +161,9 @@ export function Contacts() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
+                    <FormLabel>Name</FormLabel>
                     <FormControl>
-                      <Input placeholder="Name" aria-label="Name" {...field} />
+                      <Input  {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -173,8 +174,9 @@ export function Contacts() {
                 name="phone"
                 render={({ field }) => (
                   <FormItem>
+                    <FormLabel>Phone</FormLabel>
                     <FormControl>
-                      <Input placeholder="Phone" aria-label="Phone" {...field} />
+                      <Input  {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -185,8 +187,9 @@ export function Contacts() {
                 name="address"
                 render={({ field }) => (
                   <FormItem>
+                    <FormLabel>Address (optional)</FormLabel>
                     <FormControl>
-                      <Input placeholder="Address (optional)" aria-label="Address" {...field} />
+                      <Input  {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -197,9 +200,10 @@ export function Contacts() {
                 name="role"
                 render={({ field }) => (
                   <FormItem>
+                    <FormLabel>Role</FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
-                        <SelectTrigger aria-label="Role">
+                        <SelectTrigger>
                           <SelectValue />
                         </SelectTrigger>
                       </FormControl>
@@ -236,9 +240,9 @@ export function Contacts() {
 
       <ConfirmDialog
         open={!!toDelete}
-        title="Remove this contact?"
+        title="Delete this contact?"
         body={toDelete?.name}
-        confirmLabel="Remove"
+        confirmLabel="Delete"
         onConfirm={() => toDelete && remove.mutate(toDelete)}
         onCancel={() => setToDelete(null)}
       />

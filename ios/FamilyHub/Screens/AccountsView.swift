@@ -8,36 +8,28 @@ struct AccountsView: View {
     @State private var people: [Person] = []
     @State private var showAdd = false
     @State private var pendingDeactivate: Account?
+    @State private var loadFailed = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ScreenHeading(text: "Accounts")
-
                 BigButton(title: "Create an account", icon: "plus", fullWidth: false) { showAdd = true }
 
                 Card(title: "Existing accounts", icon: "person.2.fill") {
-                    if accounts.isEmpty {
+                    if accounts.isEmpty && loadFailed {
+                        InlineError(text: "Couldn't load the accounts.")
+                        BigButton(title: "Try again", icon: "arrow.clockwise", variant: .secondary, fullWidth: false) {
+                            Task { await load() }
+                        }
+                    } else if accounts.isEmpty {
                         Text("No accounts yet.").fhFont(.base).foregroundStyle(FH.inkSoft)
                     }
                     ForEach(accounts) { account in
                         Well {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(account.displayName)
-                                        .fhFont(.big, weight: .bold)
-                                        .foregroundStyle(account.isActive ? FH.ink : FH.inkSoft)
-                                    Text(account.username + (account.isActive ? "" : " · inactive"))
-                                        .fhFont(.base)
-                                        .foregroundStyle(FH.inkSoft)
-                                }
-                                Spacer(minLength: 0)
-                                Chip(text: Self.roleLabel(account.role))
-                                if account.isActive {
-                                    BigButton(title: "Deactivate", variant: .secondary, fullWidth: false) {
-                                        pendingDeactivate = account
-                                    }
-                                }
+                            // Side by side when it fits, stacked on a narrow phone.
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 12) { accountRow(account) }
+                                VStack(alignment: .leading, spacing: 10) { accountRow(account) }
                             }
                         }
                     }
@@ -62,6 +54,25 @@ struct AccountsView: View {
         }
     }
 
+    @ViewBuilder
+    private func accountRow(_ account: Account) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(account.displayName)
+                .fhFont(.big, weight: .bold)
+                .foregroundStyle(account.isActive ? FH.ink : FH.inkSoft)
+            Text(account.username + (account.isActive ? "" : " · inactive"))
+                .fhFont(.base)
+                .foregroundStyle(FH.inkSoft)
+        }
+        Spacer(minLength: 0)
+        Chip(text: Self.roleLabel(account.role))
+        if account.isActive {
+            BigButton(title: "Deactivate", variant: .secondary, fullWidth: false) {
+                pendingDeactivate = account
+            }
+        }
+    }
+
     private static func roleLabel(_ role: Role) -> String {
         switch role {
         case .admin: return "Admin"
@@ -73,7 +84,7 @@ struct AccountsView: View {
     private func load() async {
         async let accountsReq: [Account]? = try? APIClient.shared.get("/api/accounts")
         async let peopleReq: [Person]? = try? APIClient.shared.get("/api/people")
-        if let list = await accountsReq { accounts = list }
+        if let list = await accountsReq { accounts = list; loadFailed = false } else if accounts.isEmpty { loadFailed = true }
         if let list = await peopleReq { people = list }
     }
 
@@ -83,7 +94,7 @@ struct AccountsView: View {
             banners.confirm("Deactivated \(account.displayName)")
             await load()
         } catch {
-            banners.error(error.localizedDescription)
+            banners.error(ErrorCopy.message(for: error))
         }
     }
 }
@@ -101,14 +112,22 @@ struct AccountFormSheet: View {
     @State private var personId: Int?
     @State private var errorText: String?
 
+    private var canSave: Bool {
+        !username.isEmpty && !password.isEmpty && !displayName.isEmpty && (role != "parent" || personId != nil)
+    }
+    private var hasChanges: Bool { !(username + password + displayName).isEmpty || role != "family" }
+
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Username", text: $username)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                SecureField("Password", text: $password)
-                TextField("Display name", text: $displayName)
+                FieldLabel(title: "Username") {
+                    TextField("", text: $username)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .fhField()
+                }
+                FieldLabel(title: "Password") { SecureField("", text: $password).fhField() }
+                FieldLabel(title: "Display name") { TextField("", text: $displayName).fhField() }
                 Picker("Role", selection: $role) {
                     Text("Family: adds and edits").tag("family")
                     Text("Parent: simple Today-first view").tag("parent")
@@ -121,6 +140,9 @@ struct AccountFormSheet: View {
                             Text(person.name).tag(Int?.some(person.id))
                         }
                     }
+                    if personId == nil {
+                        Text("Choose which parent this account is for.").foregroundStyle(FH.inkSoft)
+                    }
                 }
                 if let errorText { InlineError(text: errorText) }
             }
@@ -130,11 +152,12 @@ struct AccountFormSheet: View {
             .navigationTitle("Create an account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Create") { Task { await save() } }
-                        .disabled(username.isEmpty || password.isEmpty || displayName.isEmpty)
+                    Button("Create") { Task { await save() } }.disabled(!canSave)
                 }
+            }
+            .formSheetGuard(hasChanges: hasChanges, saveTitle: "Create account", canSave: canSave) {
+                Task { await save() }
             }
         }
     }
@@ -148,7 +171,7 @@ struct AccountFormSheet: View {
             await onSaved()
             dismiss()
         } catch {
-            errorText = "Couldn't create the account. Please try again."
+            errorText = "Couldn't create the account. \(ErrorCopy.message(for: error))"
         }
     }
 }

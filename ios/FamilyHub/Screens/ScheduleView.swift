@@ -7,6 +7,7 @@ struct ScheduleView: View {
     @State private var people: [Person] = []
     @State private var showForm = false
     @State private var editing: Occurrence?
+    @State private var loadFailed = false
 
     var body: some View {
         ScrollView {
@@ -66,6 +67,8 @@ struct ScheduleView: View {
                             }
                         }
                     }
+                } else if loadFailed {
+                    LoadFailedCard { await load() }
                 } else {
                     ProgressView().frame(maxWidth: .infinity)
                 }
@@ -83,7 +86,7 @@ struct ScheduleView: View {
     private func load() async {
         async let weekReq: WeekData? = try? APIClient.shared.get("/api/week")
         async let peopleReq: [Person]? = try? APIClient.shared.get("/api/people")
-        if let data = await weekReq { week = data }
+        if let data = await weekReq { week = data; loadFailed = false } else if week == nil { loadFailed = true }
         if let list = await peopleReq { people = list }
     }
 }
@@ -110,19 +113,32 @@ struct AppointmentFormSheet: View {
     @State private var notes = ""
     @State private var errorText: String?
     @State private var confirmCancel = false
+    @State private var initial = ""
+
+    private var isSeries: Bool { editing?.repeatsMonthly == true }
+    private var snapshot: String {
+        "\(title)|\(date)|\(startTime)|\(hasEnd)|\(endTime)|\(location)|\(forBoth)|\(String(describing: personId))|\(needsRide)|\(repeatMonthly)|\(notes)"
+    }
+    private var canSave: Bool { AppointmentRules.canSave(title: title, forBoth: forBoth, personId: personId) }
 
     var body: some View {
         NavigationStack {
             Form {
+                if isSeries {
+                    Section {
+                        Label("This repeats every month — changes apply to every repeat.", systemImage: "repeat")
+                            .fhFont(.base, weight: .bold)
+                    }
+                }
                 Section {
-                    TextField("Title", text: $title)
+                    FieldLabel(title: "Title") { TextField("", text: $title).fhField() }
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                     DatePicker("Start time", selection: $startTime, displayedComponents: .hourAndMinute)
                     Toggle("Has an end time", isOn: $hasEnd)
                     if hasEnd {
                         DatePicker("End time", selection: $endTime, displayedComponents: .hourAndMinute)
                     }
-                    TextField("Location (optional)", text: $location)
+                    FieldLabel(title: "Location", optional: true) { TextField("", text: $location).fhField() }
                 }
                 Section("Who it's for") {
                     Toggle("Everyone", isOn: $forBoth).tint(FH.brand)
@@ -133,16 +149,23 @@ struct AppointmentFormSheet: View {
                                 Text(person.name).tag(Int?.some(person.id))
                             }
                         }
+                        if personId == nil {
+                            Text("Choose who it's for, or switch on Everyone.").foregroundStyle(FH.inkSoft)
+                        }
                     }
                 }
                 Section {
                     Toggle(isOn: $needsRide) { Label("Needs a ride", systemImage: "car.fill") }.tint(FH.brand)
                     Toggle(isOn: $repeatMonthly) { Label("Repeats monthly", systemImage: "repeat") }.tint(FH.brand)
-                    TextField("Notes (optional)", text: $notes, axis: .vertical)
+                    FieldLabel(title: "Notes", optional: true) {
+                        TextField("", text: $notes, axis: .vertical).fhField()
+                    }
                 }
                 if editing != nil {
                     Section {
-                        Button("Cancel this appointment", role: .destructive) { confirmCancel = true }
+                        Button(isSeries ? "Cancel every repeat" : "Cancel this appointment", role: .destructive) {
+                            confirmCancel = true
+                        }
                     }
                 }
                 if let errorText { InlineError(text: errorText) }
@@ -153,16 +176,24 @@ struct AppointmentFormSheet: View {
             .navigationTitle(editing == nil ? "New appointment" : "Edit appointment")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(editing == nil ? "Save" : "Update") { Task { await save() } }
-                        .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(!canSave)
                 }
             }
-            .onAppear { populate() }
-            .confirmationDialog("Cancel this appointment?", isPresented: $confirmCancel, titleVisibility: .visible) {
-                Button("Cancel appointment", role: .destructive) { Task { await cancelAppointment() } }
+            .formSheetGuard(hasChanges: snapshot != initial,
+                            saveTitle: editing == nil ? "Save appointment" : "Save changes", canSave: canSave) {
+                Task { await save() }
+            }
+            .onAppear { populate(); initial = snapshot }
+            .confirmationDialog(isSeries ? "Cancel every repeat?" : "Cancel this appointment?",
+                                isPresented: $confirmCancel, titleVisibility: .visible) {
+                Button(isSeries ? "Cancel every repeat" : "Cancel appointment", role: .destructive) {
+                    Task { await cancelAppointment() }
+                }
                 Button("Keep it", role: .cancel) {}
+            } message: {
+                if isSeries { Text("Every month's appointment is removed, not only this one.") }
             }
         }
     }
@@ -174,6 +205,7 @@ struct AppointmentFormSheet: View {
         forBoth = occurrence.forBoth
         personId = occurrence.personId
         needsRide = occurrence.needsRide
+        repeatMonthly = occurrence.repeatsMonthly
         notes = occurrence.notes ?? ""
         // Parse the naive wall-clock string into local pickers (same convention back out).
         if let parsed = parseNaive(occurrence.start) {
@@ -207,12 +239,15 @@ struct AppointmentFormSheet: View {
 
     private func save() async {
         do {
-            let startISO = combined(date, startTime)
+            // A monthly series keeps its first date; only the edited time and fields change.
+            let day = AppointmentRules.anchorDay(seriesStart: editing?.seriesStart.flatMap(parseNaive),
+                                                 keepsRepeating: isSeries && repeatMonthly, edited: date)
+            let startISO = combined(day, startTime)
             let recurDay = Calendar.current.component(.day, from: date)
             let body = AppointmentIn(
                 title: title,
                 start: startISO,
-                end: hasEnd ? combined(date, endTime) : nil,
+                end: hasEnd ? combined(day, endTime) : nil,
                 location: location.isEmpty ? nil : location,
                 personId: forBoth ? nil : personId,
                 forBoth: forBoth,
@@ -231,7 +266,7 @@ struct AppointmentFormSheet: View {
             await onSaved()
             dismiss()
         } catch {
-            errorText = "Couldn't save the appointment. Please try again."
+            errorText = "Couldn't save the appointment. \(ErrorCopy.message(for: error))"
         }
     }
 
@@ -239,11 +274,25 @@ struct AppointmentFormSheet: View {
         guard let editing else { return }
         do {
             let _: OkOut = try await APIClient.shared.post("/api/appointments/\(editing.appointmentId)/cancel")
-            banners.confirm("Appointment canceled")
+            banners.confirm(isSeries ? "Every repeat canceled" : "Appointment canceled")
             await onSaved()
             dismiss()
         } catch {
-            errorText = error.localizedDescription
+            errorText = ErrorCopy.message(for: error)
         }
+    }
+}
+
+/// Pure rules for the appointment form (unit-tested).
+enum AppointmentRules {
+    /// A title is required, and a person unless it is for everyone.
+    static func canSave(title: String, forBoth: Bool, personId: Int?) -> Bool {
+        !title.trimmingCharacters(in: .whitespaces).isEmpty && (forBoth || personId != nil)
+    }
+
+    /// The date to send as `start`: a monthly series that stays monthly keeps its first date
+    /// (sending the opened occurrence would restart the series there); otherwise the edited date.
+    static func anchorDay(seriesStart: Date?, keepsRepeating: Bool, edited: Date) -> Date {
+        keepsRepeating ? (seriesStart ?? edited) : edited
     }
 }

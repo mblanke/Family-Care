@@ -1,6 +1,8 @@
 // WoundChart.tsx — wound area (length × width) over time, as a plain line.
 // CLINICAL NEUTRALITY: no bands, no colour coding, no "better/worse" wording — just the numbers.
 
+import { formatDate } from "../lib/format";
+
 export interface AreaPoint {
   recorded_at: string;
   area_cm2: number | null;
@@ -33,9 +35,9 @@ export function WoundChart({ entries }: { entries: AreaPoint[] }) {
           <circle key={d.recorded_at + i} cx={x(i)} cy={y(d.area_cm2)} r="5" fill="currentColor" />
         ))}
         <text x={P} y={P - 12} fontSize="14" opacity="0.7">{hi} cm²</text>
-        <text x={P} y={H - 12} fontSize="14" opacity="0.7">{data[0].recorded_at.slice(0, 10)}</text>
+        <text x={P} y={H - 12} fontSize="14" opacity="0.7">{formatDate(data[0].recorded_at)}</text>
         <text x={W - P} y={H - 12} fontSize="14" opacity="0.7" textAnchor="end">
-          {data[data.length - 1].recorded_at.slice(0, 10)}
+          {formatDate(data[data.length - 1].recorded_at)}
         </text>
       </svg>
       <p className="text-base">━━ Area in cm² (length × width), oldest on the left</p>

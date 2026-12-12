@@ -11,6 +11,11 @@ export interface Occurrence {
   notes: string | null;
   driver_user_id: number | null;
   driver_name: string | null;
+  /** The series this occurrence belongs to. Edits and cancels apply to the whole series. */
+  recurrence?: "none" | "monthly";
+  recur_day?: number | null;
+  /** First start of the series; sent back as `start` when editing so the anchor stays put. */
+  series_start?: string | null;
 }
 export interface Todo {
   id: number;

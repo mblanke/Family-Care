@@ -3,8 +3,8 @@ import Charts
 
 /// Two-line trend chart mirroring BpChart.tsx: clinically neutral — series are
 /// distinguished by line STYLE (systolic solid, diastolic dashed, pulse dotted),
-/// one ink color, no red/green, no bands. Doctor target shows as faint dashed
-/// reference lines labeled with the doctor's name.
+/// one ink color, no red/green, no bands. The doctor's target shows as faint dashed
+/// lines at both ends of each range, explained in words under the chart.
 struct BpChartView: View {
     var readings: [Reading]   // oldest → newest
     var target: BpTarget?
@@ -34,6 +34,11 @@ struct BpChartView: View {
                     .fhFont(.base)
                     .foregroundStyle(FH.inkSoft)
             } else {
+                if let latest = readings.last {
+                    // Visible (and read aloud) without having to interpret the lines.
+                    Text("Latest: \(latest.systolic)/\(latest.diastolic) on \(Format.dayAndTime(latest.takenAt))")
+                        .fhFont(.base, weight: .bold)
+                }
                 chart
                 legend
             }
@@ -66,22 +71,12 @@ struct BpChartView: View {
                 }
             }
             if let target {
-                RuleMark(y: .value("Target systolic", target.sysHigh))
-                    .foregroundStyle(FH.ink.opacity(0.35))
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-                    .annotation(position: .top, alignment: .leading) {
-                        Text("\(target.doctorLabel)'s target (systolic \(target.sysLow)–\(target.sysHigh))")
-                            .fhFont(.small)
-                            .foregroundStyle(.secondary)
-                    }
-                RuleMark(y: .value("Target diastolic", target.diaHigh))
-                    .foregroundStyle(FH.ink.opacity(0.35))
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-                    .annotation(position: .bottom, alignment: .leading) {
-                        Text("\(target.doctorLabel)'s target (diastolic \(target.diaLow)–\(target.diaHigh))")
-                            .fhFont(.small)
-                            .foregroundStyle(.secondary)
-                    }
+                // Both ends of each range, so the band the doctor gave is visible, not just its top.
+                ForEach(Array(Set([target.sysLow, target.sysHigh, target.diaLow, target.diaHigh])).sorted(), id: \.self) { value in
+                    RuleMark(y: .value("Target", value))
+                        .foregroundStyle(FH.ink.opacity(0.35))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                }
             }
         }
         .chartXAxis {
@@ -106,6 +101,10 @@ struct BpChartView: View {
             legendRow(dash: [10, 7], text: "Diastolic, the bottom number")
             if showPulse {
                 legendRow(dash: [1, 6], text: "Pulse")
+            }
+            if let target {
+                Text("Thin dashed lines: \(target.doctorLabel)'s range. Top number \(target.sysLow)–\(target.sysHigh), bottom number \(target.diaLow)–\(target.diaHigh).")
+                    .foregroundStyle(FH.inkSoft)
             }
         }
         .fhFont(.base)

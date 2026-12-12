@@ -199,3 +199,26 @@ final class APIClient: @unchecked Sendable {
         return try decoder.decode(T.self, from: data)
     }
 }
+
+/// Plain words for a failed request, instead of raw server or system text.
+enum ErrorCopy {
+    static func message(for error: Error) -> String {
+        if let urlError = error as? URLError {
+            return urlError.code == .cancelled ? "Stopped before it finished. Please try again."
+                : "Can't reach the family server. Check the connection and try again."
+        }
+        guard let apiError = error as? APIError else { return "Something went wrong. Please try again." }
+        switch apiError {
+        case .noServer, .notJSON:
+            return "Can't reach the family server. Check the server address and try again."
+        case .http(let status, _):
+            switch status {
+            case 401: return "Please sign in again."
+            case 403: return "This account isn't allowed to do that."
+            case 404: return "That item isn't there any more. Pull down to refresh."
+            case 500...: return "The family server had a problem. Please try again in a minute."
+            default: return "That didn't save. Check what you entered and try again."
+            }
+        }
+    }
+}

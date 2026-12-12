@@ -6,6 +6,7 @@ import { keys, useApiMutation } from "@/api/hooks";
 import type { Todo } from "../api/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/EmptyState";
@@ -26,7 +27,7 @@ function Row({ t, onToggle, onDelete }: { t: Todo; onToggle: (t: Todo) => void; 
           />
           <span className={cn("text-big", t.done && "text-muted-foreground line-through")}>{t.text}</span>
         </label>
-        <Button variant="ghost" size="icon" onClick={() => onDelete(t)} aria-label={`Remove "${t.text}"`}>
+        <Button variant="ghost" size="icon" onClick={() => onDelete(t)} aria-label={`Delete "${t.text}"`}>
           <Trash2 />
         </Button>
       </Card>
@@ -56,7 +57,7 @@ export function TodoScreen() {
     },
   });
   const remove = useApiMutation((t: Todo) => api.delete(`/api/todos/${t.id}`), {
-    success: "Removed",
+    success: "Deleted",
     invalidate: [keys.todos],
     onDone: () => setToDelete(null),
   });
@@ -73,18 +74,20 @@ export function TodoScreen() {
     <div className="flex flex-col gap-6 p-6">
       <h2 className="font-display text-huge font-bold">To-do</h2>
 
-      <div className="flex gap-touch">
-        <Input
-          className="flex-1"
-          placeholder="Add an item"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && submit()}
-          aria-label="New to-do item"
-        />
-        <Button onClick={submit} disabled={add.isPending}>
-          <Plus /> Add
-        </Button>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="todo-new" className="text-base font-bold">New to-do item</Label>
+        <div className="flex gap-touch">
+          <Input
+            id="todo-new"
+            className="flex-1"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && submit()}
+          />
+          <Button onClick={submit} disabled={add.isPending}>
+            <Plus /> Add
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (
@@ -105,7 +108,7 @@ export function TodoScreen() {
           {done.length > 0 && (
             <section className="flex flex-col gap-3">
               <h3 className="font-display text-big font-bold">Done</h3>
-              <ul className="flex flex-col gap-3 opacity-70">
+              <ul className="flex flex-col gap-3 text-muted-foreground">
                 {done.map((t) => (
                   <Row key={t.id} t={t} onToggle={toggle.mutate} onDelete={setToDelete} />
                 ))}
@@ -117,9 +120,9 @@ export function TodoScreen() {
 
       <ConfirmDialog
         open={!!toDelete}
-        title="Remove this item?"
+        title="Delete this item?"
         body={toDelete?.text}
-        confirmLabel="Remove"
+        confirmLabel="Delete"
         onConfirm={() => toDelete && remove.mutate(toDelete)}
         onCancel={() => setToDelete(null)}
       />

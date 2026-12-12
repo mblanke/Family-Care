@@ -31,7 +31,7 @@
     --highlight: 22 92% 52%; /* warm amber/coral — sparing highlights */
     --highlight-foreground: 0 0% 100%;
 
-    --confirm: 137 66% 30%; /* #1a7f37 success green (icon + text, never alone) */
+    --confirm: 137 70% 24%; /* #12682b success green — >=4.5:1 as text on its own light tints */
     --confirm-foreground: 0 0% 100%;
 
     --destructive: 3 71% 41%; /* #b3261e clear danger red */
@@ -253,7 +253,8 @@
     box-shadow: theme("boxShadow.dialog");
   }
   .dark .glass, .dark .dialog {
-    background: hsl(var(--card));
+    background-color: hsl(var(--card));
+    background-image: none;
     border-color: hsl(var(--border));
     box-shadow: none;
   }
@@ -273,17 +274,19 @@
   .dark .field::placeholder { color: hsl(var(--muted-foreground)); }
 
   /* The Daylight hero: the Next-up card wears the sky for the current part of
-     day — sunrise, clear noon, dusk, night. Orientation, not decoration. */
-  .hero-morning {
+     day — sunrise, clear noon, dusk, night. Orientation, not decoration.
+     `.glass.hero-*` outranks `.dark .glass` (same specificity, later) so night
+     mode keeps the sky instead of falling back to the flat card. */
+  .hero-morning, .glass.hero-morning {
     background-image: linear-gradient(150deg, #ffd9a0 0%, #f9b87f 20%, #6db8cc 62%, #0c718d 100%);
   }
-  .hero-afternoon {
+  .hero-afternoon, .glass.hero-afternoon {
     background-image: linear-gradient(160deg, #d6ecf3 0%, #8cc7d8 42%, #1d7f9c 100%);
   }
-  .hero-evening {
+  .hero-evening, .glass.hero-evening {
     background-image: linear-gradient(150deg, #f9c789 0%, #e88f6a 28%, #66629e 68%, #2c3564 100%);
   }
-  .hero-night {
+  .hero-night, .glass.hero-night {
     background-image: linear-gradient(160deg, #33456e 0%, #1d2b4c 55%, #0f1830 100%);
   }
 }

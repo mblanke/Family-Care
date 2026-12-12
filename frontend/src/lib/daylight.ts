@@ -5,7 +5,8 @@
 export type Daypart = "morning" | "afternoon" | "evening" | "night";
 
 export function daypartFor(hour: number): Daypart {
-  if (hour >= 5 && hour < 12) return "morning";
+  if (hour < 5) return "night";
+  if (hour < 12) return "morning";
   if (hour < 17) return "afternoon";
   if (hour < 21) return "evening";
   return "night";

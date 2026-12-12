@@ -18,6 +18,9 @@ class Occurrence:
     notes: str | None
     driver_user_id: int | None = None
     driver_name: str | None = None  # resolved in list_between (needs the session)
+    recurrence: str = "none"        # lets clients edit the series without silently ending it
+    recur_day: int | None = None
+    series_start: datetime | None = None  # first occurrence; send back on edit so the series keeps its anchor
 
 def create(db: Session, *, title, start, end=None, location=None, person_id=None,
            for_both=False, needs_ride=False, notes=None, recurrence="none",
@@ -56,7 +59,9 @@ def _add_months(d: datetime, months: int) -> datetime:
 def expand_occurrences(a: Appointment, window_start: datetime, window_end: datetime) -> list[Occurrence]:
     def occ(start: datetime) -> Occurrence:
         return Occurrence(a.id, a.title, start, a.end, a.location, a.person_id,
-                          a.for_both, a.needs_ride, a.notes, a.driver_user_id)
+                          a.for_both, a.needs_ride, a.notes, a.driver_user_id,
+                          recurrence=a.recurrence or "none", recur_day=a.recur_day,
+                          series_start=a.start)
     if a.recurrence == "none":
         return [occ(a.start)] if window_start <= a.start <= window_end else []
     out: list[Occurrence] = []

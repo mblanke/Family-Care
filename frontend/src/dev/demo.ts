@@ -65,7 +65,7 @@ export function installDemo() {
 
   // Appointments: each is a concrete occurrence with a real date near today.
   const appts = [
-    { appointment_id: 1, title: "Cardiology follow-up", day: 0, h: 14, m: 0, dur: 60, location: "Dr. Lee Clinic", person_id: 1, for_both: false, needs_ride: true },
+    { appointment_id: 1, title: "Cardiology follow-up", day: 0, h: 14, m: 0, dur: 60, location: "Dr. Lee Clinic", person_id: 1, for_both: false, needs_ride: true, monthly: true },
     { appointment_id: 2, title: "Physio", day: 0, h: 16, m: 30, dur: 45, location: "Wellness Centre", person_id: 2, for_both: false, needs_ride: false },
     { appointment_id: 3, title: "Pharmacy pickup", day: 1, h: 11, m: 0, dur: 30, location: "Sunrise Pharmacy", person_id: 1, for_both: false, needs_ride: true },
     { appointment_id: 4, title: "Family dinner", day: 2, h: 18, m: 0, dur: 120, location: "Home", person_id: null, for_both: true, needs_ride: false },
@@ -88,6 +88,9 @@ export function installDemo() {
       notes: null,
       driver_user_id: driver ? me.user.id : null,
       driver_name: driver,
+      recurrence: "monthly" in a && a.monthly ? "monthly" : "none",
+      recur_day: "monthly" in a && a.monthly ? d.getDate() : null,
+      series_start: "monthly" in a && a.monthly ? isoAt(new Date(d.getFullYear(), d.getMonth() - 2, d.getDate()), a.h, a.m) : isoAt(d, a.h, a.m),
     };
   }
   const allOccurrences = () => appts.map(occ);
@@ -105,10 +108,10 @@ export function installDemo() {
   };
   const bp = {
     readings: [
-      { id: 1, systolic: 134, diastolic: 84, pulse: 72, taken_at: isoAt(shift(-10), 9, 0), note: null, status: null },
-      { id: 2, systolic: 129, diastolic: 81, pulse: 70, taken_at: isoAt(shift(-7), 9, 0), note: null, status: null },
-      { id: 3, systolic: 131, diastolic: 82, pulse: 74, taken_at: isoAt(shift(-4), 9, 0), note: null, status: null },
-      { id: 4, systolic: 126, diastolic: 79, pulse: 68, taken_at: isoAt(shift(-1), 9, 0), note: null, status: null },
+      { id: 1, systolic: 134, diastolic: 84, pulse: 72, taken_at: isoAt(shift(-10), 9, 0), note: null, status: null, recorded_by: 1 },
+      { id: 2, systolic: 129, diastolic: 81, pulse: 70, taken_at: isoAt(shift(-7), 9, 0), note: null, status: null, recorded_by: 1 },
+      { id: 3, systolic: 131, diastolic: 82, pulse: 74, taken_at: isoAt(shift(-4), 9, 0), note: null, status: null, recorded_by: 1 },
+      { id: 4, systolic: 126, diastolic: 79, pulse: 68, taken_at: isoAt(shift(-1), 9, 0), note: null, status: null, recorded_by: 1 },
     ],
     target: null,
   };
@@ -140,7 +143,10 @@ export function installDemo() {
     // auth
     if (path.endsWith("/api/auth/me")) return J(me);
     if (path.endsWith("/api/auth/logout")) return J({}, 200);
-    if (path.includes("/api/auth/me/font-scale")) return J({}, 200);
+    if (path.includes("/api/auth/me/font-scale")) {
+      me.user.font_scale = body.font_scale;
+      return J({}, 200);
+    }
 
     // people
     if (path.endsWith("/api/people")) return J(people);
@@ -269,15 +275,15 @@ export function installDemo() {
 
     // week
     if (path.endsWith("/api/week")) {
-      const start = new Date(today);
-      start.setDate(start.getDate() - start.getDay());
+      const start = new Date(today); // server default: the 7 days starting today
       const days = Array.from({ length: 7 }, (_, i) => {
         const d = new Date(start);
         d.setDate(d.getDate() + i);
         const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
         return { date: iso, appointments: allOccurrences().filter((o) => o.start.slice(0, 10) === iso) };
       });
-      return J({ week_start: days[0].date, days, driver_runs: allOccurrences().filter((o) => o.needs_ride) });
+      const inWeek = new Set(days.map((d) => d.date));
+      return J({ week_start: days[0].date, days, driver_runs: allOccurrences().filter((o) => o.needs_ride && inWeek.has(o.start.slice(0, 10))) });
     }
 
     // todos
@@ -350,7 +356,28 @@ export function installDemo() {
 
     // medications / bp / accounts (read-only sample; writes accepted)
     if (path.includes("/medications")) return m === "GET" ? J(meds) : J({});
+    if ((mm = path.match(/\/api\/bp\/(\d+)$/)) && m === "DELETE") {
+      bp.readings = bp.readings.filter((r) => r.id !== +mm![1]);
+      return J({ ok: true });
+    }
+    if (path.match(/\/api\/people\/\d+\/bp$/) && m === "POST") {
+      const r = { id: nextId++, systolic: body.systolic, diastolic: body.diastolic, pulse: body.pulse ?? null, taken_at: isoAt(new Date(), new Date().getHours(), new Date().getMinutes()), note: null, status: null, recorded_by: me.user.id };
+      bp.readings.push(r);
+      return J(r);
+    }
     if (path.includes("/bp")) return m === "GET" ? J(bp) : J({});
+
+    // wound log: one sample wound with an empty history, enough to click through.
+    if (path.endsWith("/api/wounds/signs")) {
+      return J([
+        { key: "spreading_redness", label: "Redness spreading away from the wound", level: "same_day" },
+        { key: "fever", label: "Fever or chills", level: "emergency" },
+      ]);
+    }
+    if ((mm = path.match(/\/api\/people\/(\d+)\/wounds$/))) {
+      return J(+mm[1] === 1 ? [{ id: 1, person_id: 1, site: "sole of foot, under big toe", laterality: "right", first_noticed: isoAt(shift(-20), 0, 0).slice(0, 10), cause: "Pressure", care_plan: "Foam dressing every 2 days; offloading boot.", status: "open", healed_at: null, created_at: isoAt(shift(-20), 9, 0) }] : []);
+    }
+    if (path.match(/\/api\/wounds\/\d+$/) && m === "GET") return J({ entries: [] });
     if (path.endsWith("/api/accounts")) return m === "GET" ? J(accounts) : J({});
 
     return J({}, 200);
@@ -360,7 +387,9 @@ export function installDemo() {
   const note = document.createElement("div");
   note.textContent = "Demo mode — sample data, no backend";
   note.style.cssText =
-    "position:fixed;bottom:88px;left:50%;transform:translateX(-50%);z-index:9999;background:#0c718d;color:#fff;font:600 13px Inter,sans-serif;padding:6px 14px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.2);pointer-events:none;opacity:.92";
-  window.addEventListener("DOMContentLoaded", () => document.body.appendChild(note));
+    "position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:9999;background:#0a5570;color:#fff;font:600 11px/1.3 system-ui,sans-serif;padding:0 8px;white-space:nowrap;border-radius:0 0 8px 8px;cursor:pointer;opacity:.9";
+  // Small, top corner, and tap to dismiss — so it never sits over content.
+  note.title = "Tap to hide";
+  note.addEventListener("click", () => note.remove());
   setTimeout(() => document.body.appendChild(note), 300);
 }

@@ -72,4 +72,26 @@ describe("PillboxToday", () => {
     await waitFor(() => screen.getByText(/4 days in a row/i));
     expect(screen.getByRole("img", { name: "Pills fully taken on 4 of the last 7 days" })).toBeTruthy();
   });
+
+  it("lists the pills in each slot", async () => {
+    (api.get as any) = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve(
+        url.endsWith("/medications")
+          ? { regimen: [{ name: "Amlodipine", dose: "5 mg", times: { morning: 1 }, prn: false, active: true }], history: [] }
+          : DAY,
+      ),
+    );
+    render(<PillboxToday personId={1} />);
+    await screen.findByText("Amlodipine 5 mg");
+    expect(screen.getByRole("button", { name: /Breakfast pills \(Amlodipine 5 mg\), not yet taken/ })).toBeTruthy();
+  });
+
+  it("ignores a repeat tap within a second (no instant unmark)", async () => {
+    render(<PillboxToday personId={1} />);
+    const btn = await screen.findByRole("button", { name: /Breakfast pills, not yet taken/i });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.delete).not.toHaveBeenCalled();
+  });
 });

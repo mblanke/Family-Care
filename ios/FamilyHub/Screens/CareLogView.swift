@@ -142,13 +142,11 @@ struct CareLogView: View {
     }
 
     private var filterChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                FilterChip(title: "All", selected: filter == nil) { filter = nil }
-                ForEach(NoteKind.loggable) { kind in
-                    FilterChip(title: CareLog.chipTitle(kind, in: notes), icon: kind.icon, selected: filter == kind) {
-                        filter = kind
-                    }
+        FlowLayout(spacing: 8) {
+            FilterChip(title: "All", selected: filter == nil) { filter = nil }
+            ForEach(NoteKind.loggable) { kind in
+                FilterChip(title: CareLog.chipTitle(kind, in: notes), icon: kind.icon, selected: filter == kind) {
+                    filter = kind
                 }
             }
         }
@@ -215,7 +213,7 @@ struct CareLogView: View {
             if let i = notes.firstIndex(where: { $0.id == note.id }) { notes[i] = updated }
         } catch {
             await load()   // put the screen back in step with the server
-            banners.error(error.localizedDescription)
+            banners.error(ErrorCopy.message(for: error))
         }
     }
 
@@ -223,8 +221,9 @@ struct CareLogView: View {
         do {
             let _: OkOut = try await APIClient.shared.delete("/api/notes/\(note.id)")
             notes.removeAll { $0.id == note.id }
+            banners.confirm("Entry deleted")
         } catch {
-            banners.error(error.localizedDescription)
+            banners.error(ErrorCopy.message(for: error))
         }
     }
 }
@@ -286,6 +285,7 @@ extension NoteKind {
 
 struct CareNoteSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppSession.self) private var session
     @Environment(BannerCenter.self) private var banners
     var person: Person?
     var onSaved: () async -> Void
@@ -308,32 +308,46 @@ struct CareNoteSheet: View {
     private var asksWho: Bool { kind == .update || kind == .discharge }
     private var asksWhen: Bool { kind == .update || kind == .fall }
 
+    /// What is kept if the sheet is interrupted (the kind, the words, who said it).
+    struct Draft: Codable { var kind: String; var text: String; var staffName: String }
+    private var draftKey: String { Drafts.key("care-\(kind.rawValue)", user: session.user?.id, record: person?.id) }
+    private var hasChanges: Bool { !text.isEmpty || !staffName.isEmpty }
+    private var canSave: Bool {
+        !saving && person != nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Kind", selection: $kind) {
-                        ForEach(NoteKind.loggable) { Text($0.label).tag($0) }
+                    FieldLabel(title: "What kind of entry") {
+                        Picker("What kind of entry", selection: $kind) {
+                            ForEach(NoteKind.loggable) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
                 }
                 Section {
-                    TextField(kind.prompt, text: $text, axis: .vertical)
-                        .lineLimit(4...12)
-                        .focused($bodyFocused)
+                    FieldLabel(title: kind.prompt) {
+                        TextField("", text: $text, axis: .vertical)
+                            .lineLimit(4...12)
+                            .focused($bodyFocused)
+                            .fhField()
+                            .accessibilityLabel(kind.prompt)
+                    }
                 } footer: {
                     Text("Tap the microphone on the keyboard to dictate. This is a record of what was said, not medical advice.")
                 }
                 if asksWho {
-                    Section("Who said it (optional)") {
-                        TextField("Name or role", text: $staffName)
+                    Section {
+                        FieldLabel(title: "Who said it", optional: true) {
+                            TextField("Name or role", text: $staffName).fhField()
+                        }
                         if !team.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(team) { contact in
-                                        FilterChip(title: contact.name, selected: staffName == contact.name) {
-                                            staffName = contact.name
-                                        }
+                            FlowLayout(spacing: 8) {
+                                ForEach(team) { contact in
+                                    FilterChip(title: contact.name, selected: staffName == contact.name) {
+                                        staffName = contact.name
                                     }
                                 }
                             }
@@ -353,15 +367,23 @@ struct CareNoteSheet: View {
             .navigationTitle(person.map { "\($0.name): care log" } ?? "Care log")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { Task { await save() } }
-                        .disabled(saving || person == nil || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Save") { Task { await save() } }.disabled(!canSave)
                 }
             }
+            .formSheetGuard(hasChanges: hasChanges, saveTitle: "Save \(kind.label.lowercased())", canSave: canSave,
+                            onDiscard: { Drafts.clear(key: draftKey) }) {
+                Task { await save() }
+            }
+            .onChange(of: text) { saveDraft() }
+            .onChange(of: staffName) { saveDraft() }
+            .onChange(of: kind) { saveDraft() }
             .task {
+                // A draft only fills in when the sheet opens empty with the same kind asked for.
+                if text.isEmpty, let saved = Drafts.load(Draft.self, key: draftKey), saved.kind == kind.rawValue {
+                    text = saved.text
+                    staffName = saved.staffName
+                }
                 bodyFocused = true
                 if let all: [Contact] = try? await APIClient.shared.get("/api/contacts") {
                     team = all.filter { $0.personId == person?.id }
@@ -382,11 +404,20 @@ struct CareNoteSheet: View {
             occurredAt: Format.isoDateTime(asksWhen ? when : Date()))
         do {
             let _: CareNote = try await APIClient.shared.post("/api/people/\(person.id)/notes", body)
+            Drafts.clear(key: draftKey)
             banners.confirm("\(kind.label) logged")
             await onSaved()
             dismiss()
         } catch {
-            errorText = error.localizedDescription
+            errorText = "Couldn't save. \(ErrorCopy.message(for: error))"
+        }
+    }
+
+    private func saveDraft() {
+        if hasChanges {
+            Drafts.save(Draft(kind: kind.rawValue, text: text, staffName: staffName), key: draftKey)
+        } else {
+            Drafts.clear(key: draftKey)
         }
     }
 }
@@ -408,19 +439,30 @@ struct StaySheet: View {
     @State private var dischargedOn = Date()
     @State private var errorText: String?
     @State private var saving = false
+    @State private var initial = ""
+
+    private var snapshot: String {
+        "\(hospital)|\(ward)|\(room)|\(wardPhone)|\(reason)|\(admitted)|\(discharged)|\(dischargedOn)"
+    }
+    private var canSave: Bool {
+        !saving && person != nil && !hospital.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Hospital", text: $hospital)
-                    TextField("Ward or unit (optional)", text: $ward)
-                    TextField("Room (optional)", text: $room)
-                    TextField("Ward phone (optional)", text: $wardPhone).keyboardType(.phonePad)
+                    FieldLabel(title: "Hospital") { TextField("", text: $hospital).fhField() }
+                    FieldLabel(title: "Ward or unit", optional: true) { TextField("", text: $ward).fhField() }
+                    FieldLabel(title: "Room", optional: true) { TextField("", text: $room).fhField() }
+                    FieldLabel(title: "Ward phone", optional: true) {
+                        TextField("", text: $wardPhone).keyboardType(.phonePad).fhField()
+                    }
                 }
                 Section {
-                    TextField("Reason for the stay (optional)", text: $reason, axis: .vertical)
-                        .lineLimit(1...4)
+                    FieldLabel(title: "Reason for the stay", optional: true) {
+                        TextField("", text: $reason, axis: .vertical).lineLimit(1...4).fhField()
+                    }
                     DatePicker("Admitted", selection: $admitted, in: ...Date(), displayedComponents: .date)
                 }
                 Section {
@@ -437,15 +479,14 @@ struct StaySheet: View {
             .navigationTitle(existing == nil ? "Add hospital stay" : "Edit hospital stay")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { Task { await save() } }
-                        .disabled(saving || person == nil || hospital.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Save") { Task { await save() } }.disabled(!canSave)
                 }
             }
-            .onAppear(perform: fill)
+            .formSheetGuard(hasChanges: snapshot != initial, saveTitle: "Save hospital stay", canSave: canSave) {
+                Task { await save() }
+            }
+            .onAppear { fill(); initial = snapshot }
         }
     }
 
@@ -485,7 +526,7 @@ struct StaySheet: View {
             await onSaved()
             dismiss()
         } catch {
-            errorText = error.localizedDescription
+            errorText = "Couldn't save the stay. \(ErrorCopy.message(for: error))"
         }
     }
 }

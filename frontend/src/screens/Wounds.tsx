@@ -3,12 +3,16 @@
 // photo. The only "call someone" wording comes from warning signs a person ticks, using
 // fixed text from the server (backend/app/services/wound_signs.py).
 import { useEffect, useState, useCallback } from "react";
+import { Check, Phone, Plus, TriangleAlert } from "lucide-react";
 import { api } from "../api/client";
 import { usePersonPicker } from "../lib/personPicker";
 import { useAuth } from "../lib/auth";
 import { Button } from "../components/Button";
 import { Confirmation } from "../components/Confirmation";
 import { WoundChart } from "../components/WoundChart";
+import { ErrorState, ListSkeleton } from "../components/QueryState";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { formatDate, formatDateTime } from "../lib/format";
 
 export interface Wound {
   id: number; person_id: number; site: string; laterality: "left" | "right" | "na";
@@ -82,17 +86,17 @@ export function WarningBox({ flags, contacts, onClose }: { flags: Flags; contact
   return (
     <section role="alert" className="glass rounded-card border-4 border-ink p-5 flex flex-col gap-3">
       <h3 className="text-big font-bold">
-        <span aria-hidden="true">⚠️ </span>{emergency ? "Emergency signs ticked" : "Signs to report today"}
+        <TriangleAlert className="mr-2 inline h-7 w-7 align-[-0.2em]" aria-hidden />{emergency ? "Emergency signs ticked" : "Signs to report today"}
       </h3>
       <p className="text-base font-bold">{flags.message}</p>
       <ul className="list-disc pl-6 text-base">{flags.reasons.map(r => <li key={r}>{r}</li>)}</ul>
       {emergency && (
-        <a href="tel:911" className="min-h-touch px-5 rounded-pill btn-danger text-base font-bold inline-flex items-center self-start">📞 Call 911</a>
+        <a href="tel:911" className="min-h-touch px-5 rounded-pill btn-danger text-base font-bold inline-flex items-center gap-2 self-start"><Phone className="h-5 w-5" aria-hidden /> Call 911</a>
       )}
       {list.map(c => (
         <a key={c.id} href={`tel:${c.phone.replace(/[^0-9+]/g, "")}`}
-           className="min-h-touch px-4 rounded-pill chrome text-base font-bold inline-flex items-center self-start">
-          📞 {c.name} — {c.phone}
+           className="min-h-touch px-4 rounded-pill chrome text-base font-bold inline-flex items-center gap-2 self-start">
+          <Phone className="h-5 w-5 shrink-0" aria-hidden /> {c.name} — {c.phone}
         </a>
       ))}
       <p className="text-base italic">
@@ -103,11 +107,29 @@ export function WarningBox({ flags, contacts, onClose }: { flags: Flags; contact
   );
 }
 
-function EntryForm({ wound, signs, onSaved }: { wound: Wound; signs: Sign[]; onSaved: (e: Entry, photoError: string | null) => void }) {
-  const [f, setF] = useState<Record<string, string>>({});
-  const [checks, setChecks] = useState<Record<string, boolean>>({});
-  const [ticked, setTicked] = useState<string[]>([]);
-  const [clinic, setClinic] = useState(false);
+interface Draft { f: Record<string, string>; checks: Record<string, boolean>; ticked: string[]; clinic: boolean }
+const draftKey = (woundId: number) => `fh.wound.draft.${woundId}`;
+function readDraft(woundId: number): Partial<Draft> {
+  try { return JSON.parse(sessionStorage.getItem(draftKey(woundId)) ?? "{}"); } catch { return {}; }
+}
+
+function EntryForm({ wound, signs, onSaved, onCancel }: {
+  wound: Wound; signs: Sign[]; onSaved: (e: Entry, photoError: string | null) => void; onCancel: () => void;
+}) {
+  // The typed fields survive a tab switch or the idle return-to-Today.
+  // shortcut: photos aren't kept in the draft (File objects can't go in sessionStorage); use IndexedDB if that bites.
+  const [draft] = useState(() => readDraft(wound.id));
+  const [f, setF] = useState<Record<string, string>>(draft.f ?? {});
+  const [checks, setChecks] = useState<Record<string, boolean>>(draft.checks ?? {});
+  const [ticked, setTicked] = useState<string[]>(draft.ticked ?? []);
+  const [clinic, setClinic] = useState(draft.clinic ?? false);
+  useEffect(() => {
+    try { sessionStorage.setItem(draftKey(wound.id), JSON.stringify({ f, checks, ticked, clinic })); } catch { /* not kept */ }
+  }, [wound.id, f, checks, ticked, clinic]);
+  // Restored values hidden in a closed "More details" would be submitted unseen — open it.
+  const draftHasMore = Object.entries(draft.f ?? {}).some(([k, v]) => k !== "length_cm" && k !== "width_cm" && v.trim() !== "")
+    || Object.values(draft.checks ?? {}).some(Boolean) || draft.clinic === true;
+  const clearDraft = () => { try { sessionStorage.removeItem(draftKey(wound.id)); } catch { /* none */ } };
   const [closeup, setCloseup] = useState<File | null>(null);
   const [context, setContext] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -149,6 +171,7 @@ function EntryForm({ wound, signs, onSaved }: { wound: Wound; signs: Sign[]; onS
         try { await uploadPhoto(entry.id, kind, file); }
         catch (x) { photoError = `Entry saved, but a photo was not: ${(x as Error).message}`; }
       }
+      clearDraft();
       onSaved(entry, photoError);
     } catch (x) {
       setError(`Could not save the entry: ${(x as Error).message}`);
@@ -196,30 +219,10 @@ function EntryForm({ wound, signs, onSaved }: { wound: Wound; signs: Sign[]; onS
         {number("Length (cm) — longest, heel-to-toe direction", "length_cm", "e.g. 2.0")}
         {number("Width (cm) — widest, across", "width_cm", "e.g. 1.5")}
       </div>
-      <div className="flex flex-wrap gap-4">
-        {select("Wound bed looks", "tissue", TISSUE)}
-        {select("Drainage amount", "drainage_amount", AMOUNT)}
-        {select("Drainage colour", "drainage_colour", COLOUR)}
-      </div>
-      <div className="flex flex-wrap gap-x-6 gap-y-3 items-center">
-        {tick("Odour", "odour")}{tick("Redness around it", "redness")}
-        {checks.redness && number("How far from the edge (cm)", "redness_cm", "e.g. 1")}
-        {tick("Warm to touch", "warmth")}{tick("Swelling", "swelling")}{tick("White, soggy skin", "maceration")}
-      </div>
-      <div className="flex flex-wrap gap-4">
-        {number("Pain 0–10", "pain", "0–10")}
-        {number("Temperature (°C)", "temp_c", "e.g. 36.8")}
-        {number("Blood glucose (mmol/L)", "glucose_mmol", "e.g. 7.2")}
-      </div>
-      {select("Offloading boot/shoe worn as prescribed", "offloading", [["yes", "Yes"], ["no", "No"]])}
-      <label className={label}>Dressing applied
-        <input className={input} value={f.dressing ?? ""} onChange={set("dressing")} placeholder="e.g. foam dressing" />
-      </label>
-
       <fieldset className="well rounded-square p-4 flex flex-col gap-2">
         <legend className="text-base font-bold px-2">Warning signs — tick any you see</legend>
         {signs.length === 0 && (
-          <p role="alert" className="text-base font-bold text-danger">
+          <p className="text-base font-bold text-danger">
             The warning-sign list could not be loaded. Reload the page before saving an entry.
           </p>
         )}
@@ -232,24 +235,54 @@ function EntryForm({ wound, signs, onSaved }: { wound: Wound; signs: Sign[]; onS
         ))}
       </fieldset>
 
-      <label className="text-base flex items-center gap-2 font-bold">
-        <input type="checkbox" className="w-6 h-6" checked={clinic} onChange={e => setClinic(e.target.checked)} />
-        This entry records a clinic or nurse visit
-      </label>
-      {clinic && (
-        <div className="flex flex-col gap-3">
-          {number("Depth (cm) — as measured by the clinician", "depth_cm", "e.g. 0.3")}
-          <label className={label}>What the clinician said (grade, findings, instructions)
-            <textarea className="field rounded-square p-3 text-base font-normal" rows={2}
-                      value={f.clinician_note ?? ""} onChange={set("clinician_note")} />
+      {/* shortcut: native inputs/checkboxes kept (styled with .field) rather than migrated to
+          ui primitives; migrate when the form is split into steps. */}
+      <details open={draftHasMore || undefined}>
+        <summary className="flex min-h-touch cursor-pointer items-center text-base font-bold text-primary">More details (wound bed, drainage, pain, dressing, notes)</summary>
+        <div className="mt-3 flex flex-col gap-5">
+          <div className="flex flex-wrap gap-4">
+            {select("Wound bed looks", "tissue", TISSUE)}
+            {select("Drainage amount", "drainage_amount", AMOUNT)}
+            {select("Drainage colour", "drainage_colour", COLOUR)}
+          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-3 items-center">
+            {tick("Odour", "odour")}{tick("Redness around it", "redness")}
+            {checks.redness && number("How far from the edge (cm)", "redness_cm", "e.g. 1")}
+            {tick("Warm to touch", "warmth")}{tick("Swelling", "swelling")}{tick("White, soggy skin", "maceration")}
+          </div>
+          <div className="flex flex-wrap gap-4">
+            {number("Pain 0–10", "pain", "0–10")}
+            {number("Temperature (°C)", "temp_c", "e.g. 36.8")}
+            {number("Blood glucose (mmol/L)", "glucose_mmol", "e.g. 7.2")}
+          </div>
+          {select("Offloading boot/shoe worn as prescribed", "offloading", [["yes", "Yes"], ["no", "No"]])}
+          <label className={label}>Dressing applied
+            <input className={input} value={f.dressing ?? ""} onChange={set("dressing")} placeholder="e.g. foam dressing" />
+          </label>
+
+          <label className="text-base flex items-center gap-2 font-bold">
+            <input type="checkbox" className="w-6 h-6" checked={clinic} onChange={e => setClinic(e.target.checked)} />
+            This entry records a clinic or nurse visit
+          </label>
+          {clinic && (
+            <div className="flex flex-col gap-3">
+              {number("Depth (cm) — as measured by the clinician", "depth_cm", "e.g. 0.3")}
+              <label className={label}>What the clinician said (grade, findings, instructions)
+                <textarea className="field rounded-square p-3 text-base font-normal" rows={2}
+                          value={f.clinician_note ?? ""} onChange={set("clinician_note")} />
+              </label>
+            </div>
+          )}
+          <label className={label}>Notes
+            <textarea className="field rounded-square p-3 text-base font-normal" rows={2} value={f.note ?? ""} onChange={set("note")} />
           </label>
         </div>
-      )}
-      <label className={label}>Notes
-        <textarea className="field rounded-square p-3 text-base font-normal" rows={2} value={f.note ?? ""} onChange={set("note")} />
-      </label>
-      <div><Button onClick={() => void save()} disabled={busy || signs.length === 0} icon={<span aria-hidden="true">✓</span>}>
-        {busy ? "Saving…" : "Save entry"}</Button></div>
+      </details>
+      <div className="flex flex-wrap gap-touch">
+        <Button onClick={() => void save()} disabled={busy || signs.length === 0} icon={<Check aria-hidden />}>
+          {busy ? "Saving…" : "Save entry"}</Button>
+        <Button variant="outline" onClick={() => { clearDraft(); onCancel(); }}>Cancel</Button>
+      </div>
     </section>
   );
 }
@@ -272,25 +305,27 @@ function describe(e: Entry): string {
 
 const photoUrl = (id: number) => `/api/wounds/photos/${id}`;
 
-function EntryRow({ e }: { e: Entry }) {
+function EntryRow({ e, onOpenPhoto }: { e: Entry; onOpenPhoto: (p: { id: number; alt: string }) => void }) {
   return (
     <li className="glass rounded-card p-4 flex flex-col gap-2">
       <div className="text-base font-bold">
-        {e.recorded_at.slice(0, 16).replace("T", " ")}{e.source === "clinic" && " · clinic visit"}
+        {formatDateTime(e.recorded_at)}{e.source === "clinic" && " · clinic visit"}
       </div>
       <div className="text-base">{describe(e) || "No measurements recorded."}</div>
       {e.flags.level !== "none" && (
-        <div className="text-base font-bold"><span aria-hidden="true">⚠️ </span>Signs ticked: {e.flags.reasons.join("; ")}</div>
+        <div className="text-base font-bold"><TriangleAlert className="mr-1 inline h-5 w-5 align-[-0.15em]" aria-hidden />Signs ticked: {e.flags.reasons.join("; ")}</div>
       )}
       {e.clinician_note && <div className="text-base">Clinician: {e.clinician_note}</div>}
       {e.note && <div className="text-base">Note: {e.note}</div>}
       {e.photos.length > 0 && (
         <div className="flex gap-2 flex-wrap">
           {e.photos.map(p => (
-            <a key={p.id} href={photoUrl(p.id)} target="_blank" rel="noopener">
-              <img src={photoUrl(p.id)} alt={`${p.kind} photo, ${e.recorded_at.slice(0, 10)}`}
+            <button key={p.id} type="button" className="rounded-square p-0"
+                    onClick={() => onOpenPhoto({ id: p.id, alt: `${p.kind} photo, ${formatDate(e.recorded_at)}` })}
+                    aria-label={`Open ${p.kind} photo from ${formatDate(e.recorded_at)}`}>
+              <img src={photoUrl(p.id)} alt=""
                    className="w-32 h-32 object-cover rounded-square border-2" loading="lazy" />
-            </a>
+            </button>
           ))}
         </div>
       )}
@@ -301,7 +336,7 @@ function EntryRow({ e }: { e: Entry }) {
 /** Latest two close-ups side by side, so a change is visible without the app judging it. */
 function Compare({ entries }: { entries: Entry[] }) {
   const shots = entries.flatMap(e => e.photos.filter(p => p.kind === "closeup").slice(0, 1)
-    .map(p => ({ id: p.id, date: e.recorded_at.slice(0, 10) })));
+    .map(p => ({ id: p.id, date: formatDate(e.recorded_at) })));
   if (shots.length < 2) return null;
   const [latest, previous] = shots;
   return (
@@ -336,28 +371,43 @@ export function Wounds() {
   const [warning, setWarning] = useState<Flags | null>(null);
   const [ack, setAck] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refsFailed, setRefsFailed] = useState(false);
+  const [photo, setPhoto] = useState<{ id: number; alt: string } | null>(null);
 
   const loadWounds = useCallback(async () => {
-    if (person == null) return;
+    if (person == null) { setLoading(false); return; }
     try {
-      const list = await api.get<Wound[]>(`/api/people/${person}/wounds`);
+      const res = await api.get<Wound[]>(`/api/people/${person}/wounds`);
+      const list = Array.isArray(res) ? res : [];
       setWounds(list);
       setWoundId(id => (list.some(w => w.id === id) ? id : list[0]?.id ?? null));
     } catch { setWounds([]); setWoundId(null); setError("Could not load the wound list."); }
+    finally { setLoading(false); }
   }, [person]);
 
   const loadDetail = useCallback(async () => {
     if (woundId == null) { setEntries([]); return; }
-    try { setEntries((await api.get<{ entries: Entry[] }>(`/api/wounds/${woundId}`)).entries); }
+    try {
+      const d = await api.get<{ entries: Entry[] }>(`/api/wounds/${woundId}`);
+      setEntries(Array.isArray(d?.entries) ? d.entries : []);
+    }
     catch { setEntries([]); setError("Could not load the entries."); }
   }, [woundId]);
 
   useEffect(() => { setWarning(null); void loadWounds(); }, [loadWounds]);
   useEffect(() => { void loadDetail(); }, [loadDetail]);
-  useEffect(() => {
-    void api.get<Sign[]>("/api/wounds/signs").then(setSigns).catch(() => setSigns([]));
-    void api.get<Contact[]>("/api/contacts").then(setContacts).catch(() => setContacts([]));
+  const loadRefs = useCallback(() => {
+    setRefsFailed(false);
+    const fail = () => setRefsFailed(true);
+    void api.get<Sign[]>("/api/wounds/signs")
+      .then(r => { if (Array.isArray(r)) setSigns(r); else { setSigns([]); fail(); } })
+      .catch(() => { setSigns([]); fail(); });
+    void api.get<Contact[]>("/api/contacts")
+      .then(r => { if (Array.isArray(r)) setContacts(r); else { setContacts([]); fail(); } })
+      .catch(() => { setContacts([]); fail(); });
   }, []);
+  useEffect(() => { loadRefs(); }, [loadRefs]);
 
   const wound = wounds.find(w => w.id === woundId) ?? null;
   const personContacts = contacts.filter(c => c.person_id == null || c.person_id === person);
@@ -370,7 +420,7 @@ export function Wounds() {
         site: nw.site, laterality: nw.laterality, first_noticed: nw.first_noticed || null,
         cause: nw.cause || null, care_plan: nw.care_plan || null,
       });
-      setAdding(false); setError(null); setAck("Wound added ✓");
+      setAdding(false); setError(null); setAck("Wound added");
       setNw({ site: "", laterality: "right", first_noticed: "", cause: "", care_plan: "" });
       await loadWounds(); setWoundId(w.id);
     } catch (x) { setError(`Could not add the wound: ${(x as Error).message}`); }
@@ -381,7 +431,7 @@ export function Wounds() {
     try {
       await api.put(`/api/wounds/${wound.id}`, { site: wound.site, laterality: wound.laterality,
         first_noticed: wound.first_noticed, cause: wound.cause, care_plan: wound.care_plan, status });
-      setAck(status === "healed" ? "Marked healed ✓" : "Reopened ✓"); await loadWounds();
+      setAck(status === "healed" ? "Marked healed" : "Reopened"); await loadWounds();
     } catch (x) { setError(`Could not update the wound: ${(x as Error).message}`); }
   }
 
@@ -394,6 +444,7 @@ export function Wounds() {
       {!isParent && picker}
       {isParent && person == null && <p className="text-base">No profile is linked to this account yet.</p>}
 
+      {refsFailed && <ErrorState onRetry={loadRefs} />}
       {warning != null && <WarningBox flags={warning} contacts={personContacts} onClose={() => setWarning(null)} />}
 
       <div className="flex gap-touch flex-wrap items-center">
@@ -404,10 +455,11 @@ export function Wounds() {
           </button>
         ))}
         {canWrite && person != null && !adding && (
-          <button onClick={() => setAdding(true)} className="min-h-touch px-4 rounded-pill chrome text-base font-bold">＋ Add wound</button>
+          <button onClick={() => setAdding(true)} className="min-h-touch px-4 rounded-pill chrome text-base font-bold inline-flex items-center gap-2"><Plus className="h-5 w-5" aria-hidden /> Add wound</button>
         )}
       </div>
-      {wounds.length === 0 && person != null && <p className="text-base">No wounds are being tracked.</p>}
+      {loading && person != null && <ListSkeleton rows={2} />}
+      {!loading && wounds.length === 0 && person != null && <p className="text-base">No wounds are being tracked.</p>}
 
       {adding && (
         <section className="glass rounded-card p-5 flex flex-col gap-4">
@@ -444,7 +496,7 @@ export function Wounds() {
         <>
           <section className="glass rounded-card p-5 flex flex-col gap-2">
             <h3 className="text-big font-bold">{woundTitle(wound)}</h3>
-            {wound.first_noticed && <p className="text-base">First noticed: {wound.first_noticed}</p>}
+            {wound.first_noticed && <p className="text-base">First noticed: {formatDate(wound.first_noticed)}</p>}
             {wound.cause && <p className="text-base">Cause: {wound.cause}</p>}
             <p className="text-base whitespace-pre-wrap">Care plan: {wound.care_plan ?? "Not recorded"}</p>
             <div className="flex gap-touch flex-wrap">
@@ -460,11 +512,11 @@ export function Wounds() {
           </section>
 
           {canWrite && !showEntry && (
-            <div><Button onClick={() => setShowEntry(true)} icon={<span aria-hidden="true">＋</span>}>Add entry</Button></div>
+            <div><Button onClick={() => setShowEntry(true)} icon={<Plus aria-hidden />}>Add entry</Button></div>
           )}
           {canWrite && showEntry && (
-            <EntryForm wound={wound} signs={signs} onSaved={(e, photoError) => {
-              setShowEntry(false); setError(photoError); setAck("Entry saved ✓");
+            <EntryForm wound={wound} signs={signs} onCancel={() => setShowEntry(false)} onSaved={(e, photoError) => {
+              setShowEntry(false); setError(photoError); setAck("Entry saved");
               setWarning(e.flags.level === "none" ? null : e.flags);
               void loadDetail();
             }} />
@@ -476,10 +528,18 @@ export function Wounds() {
           <section>
             <h3 className="text-big font-bold mb-2">Entries</h3>
             {entries.length === 0 && <p className="text-base">No entries yet.</p>}
-            <ul className="flex flex-col gap-2">{entries.map(e => <EntryRow key={e.id} e={e} />)}</ul>
+            <ul className="flex flex-col gap-2">{entries.map(e => <EntryRow key={e.id} e={e} onOpenPhoto={setPhoto} />)}</ul>
           </section>
         </>
       )}
+
+      {/* In-app lightbox: a new browser tab strands a parent on a bare image. */}
+      <Dialog open={photo != null} onOpenChange={(o) => !o && setPhoto(null)}>
+        <DialogContent className="max-w-3xl" aria-describedby={undefined}>
+          <DialogTitle>{photo?.alt}</DialogTitle>
+          {photo && <img src={photoUrl(photo.id)} alt={photo.alt} className="max-h-[70dvh] w-full rounded-square object-contain" />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

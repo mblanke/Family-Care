@@ -150,8 +150,8 @@ export function GroceryScreen() {
                   .sort((a, b) => Number(a.checked) - Number(b.checked))
                   .map((i) => (
                     <li key={i.id}>
-                      <Card className={cn("flex items-center gap-4 p-4", i.checked && "opacity-60")}>
-                        <label className="flex flex-1 cursor-pointer items-center gap-4">
+                      <Card className={cn("flex flex-wrap items-center gap-4 p-4", i.checked && "text-muted-foreground")}>
+                        <label className="flex min-w-[8rem] flex-1 cursor-pointer items-center gap-4">
                           <Checkbox
                             checked={i.checked}
                             onCheckedChange={() => check.mutate(i)}
@@ -159,7 +159,7 @@ export function GroceryScreen() {
                           />
                           <span className={cn("text-big", i.checked && "line-through")}>{i.name}</span>
                         </label>
-                        <div className="flex items-center gap-2">
+                        <div className="ml-auto flex items-center gap-2">
                           <Button
                             variant="outline"
                             size="icon"

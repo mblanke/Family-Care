@@ -26,7 +26,7 @@ export function PhotosAdmin() {
   });
 
   const remove = useApiMutation((p: FamilyPhoto) => api.delete(`/api/photos/${p.id}`), {
-    success: "Photo removed",
+    success: "Photo deleted",
     invalidate: [["photos"]],
     onDone: () => setToDelete(null),
   });
@@ -86,7 +86,7 @@ export function PhotosAdmin() {
               <img src={`/api/photos/${p.id}/file`} alt={p.caption ?? "Family photo"} className="h-40 w-full object-cover" />
               <div className="flex items-center justify-between gap-2 p-3">
                 <span className="truncate text-base">{p.caption ?? "—"}</span>
-                <Button variant="ghost" size="icon" onClick={() => setToDelete(p)} aria-label="Remove photo">
+                <Button variant="ghost" size="icon" onClick={() => setToDelete(p)} aria-label="Delete photo">
                   <Trash2 />
                 </Button>
               </div>
@@ -97,9 +97,9 @@ export function PhotosAdmin() {
 
       <ConfirmDialog
         open={!!toDelete}
-        title="Remove this photo?"
+        title="Delete this photo?"
         body={toDelete?.caption}
-        confirmLabel="Remove"
+        confirmLabel="Delete"
         onConfirm={() => toDelete && remove.mutate(toDelete)}
         onCancel={() => setToDelete(null)}
       />

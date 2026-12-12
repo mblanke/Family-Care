@@ -2,10 +2,12 @@
 // calendar grid. Every item is a button that opens a read-only detail dialog.
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Cake, Receipt, MapPin, Car } from "lucide-react";
+import { ChevronLeft, ChevronRight, Cake, Receipt, MapPin, Car, Pencil, Repeat, CalendarX } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
-import { keys, usePeopleMap } from "@/api/hooks";
+import { keys, usePeopleMap, useApiMutation } from "@/api/hooks";
+import { AppointmentForm, formFromOccurrence } from "./AppointmentForm";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorState } from "@/components/QueryState";
 import { MONTH_NAMES, ordinal, dueDayLabel } from "@/lib/dates";
 import type { Occurrence, Birthday, Bill } from "../api/types";
@@ -70,10 +72,10 @@ function DayCell({
   onSelect: (item: CalItem) => void;
 }) {
   const chip =
-    "flex w-full items-center gap-1 truncate rounded-xl border-2 px-2 py-1 text-left text-base font-semibold transition hover:brightness-95";
+    "flex w-full min-w-0 items-center gap-1 truncate rounded-xl border-2 px-2 py-1 text-left text-base font-semibold transition hover:brightness-95";
   return (
     <Card
-      className={`flex min-h-[120px] flex-col gap-2 p-3 ${isToday ? "ring-2 ring-primary" : ""}`}
+      className={`flex min-h-[120px] min-w-0 flex-col gap-2 p-1 sm:p-3 ${isToday ? "ring-2 ring-primary" : ""}`}
     >
       <span
         className={`text-base font-bold ${
@@ -135,9 +137,22 @@ function DayCell({
   );
 }
 
-function ItemDetails({ item, peopleMap, year }: { item: CalItem; peopleMap: Map<number, Person>; year: number }) {
+function ItemDetails({
+  item,
+  peopleMap,
+  year,
+  onEdit,
+  onCancelAppt,
+}: {
+  item: CalItem;
+  peopleMap: Map<number, Person>;
+  year: number;
+  onEdit: (a: Occurrence) => void;
+  onCancelAppt: (a: Occurrence) => void;
+}) {
   if (item.kind === "appointment") {
     const a = item.data;
+    const monthly = a.recurrence === "monthly";
     const person = a.person_id != null ? peopleMap.get(a.person_id) : undefined;
     const who = a.for_both ? "Both" : (person?.name ?? "Everyone");
     return (
@@ -157,6 +172,19 @@ function ItemDetails({ item, peopleMap, year }: { item: CalItem; peopleMap: Map<
           </p>
         )}
         {a.notes && <p className="text-base text-muted-foreground">{a.notes}</p>}
+        {monthly && (
+          <p className="flex items-center gap-2 text-base">
+            <Repeat className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden /> Repeats every month
+          </p>
+        )}
+        <div className="flex flex-wrap gap-touch">
+          <Button variant="outline" onClick={() => onEdit(a)}>
+            <Pencil /> {monthly ? "Edit every repeat" : "Edit"}
+          </Button>
+          <Button variant="outline" onClick={() => onCancelAppt(a)}>
+            <CalendarX /> {monthly ? "Cancel every repeat" : "Cancel appointment"}
+          </Button>
+        </div>
       </div>
     );
   }
@@ -196,6 +224,16 @@ export function MonthView() {
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth()); // 0-indexed
   const [selected, setSelected] = useState<CalItem | null>(null);
+  const [editing, setEditing] = useState<Occurrence | null>(null);
+  const [cancelling, setCancelling] = useState<Occurrence | null>(null);
+  const cancelAppt = useApiMutation(
+    (a: Occurrence) => api.post(`/api/appointments/${a.appointment_id}/cancel`),
+    {
+      success: "Appointment cancelled",
+      invalidate: [["appointments"], keys.week, keys.today],
+      onDone: () => { setCancelling(null); setSelected(null); },
+    },
+  );
   const reduced = usePrefersReducedMotion();
 
   const { map: peopleMap } = usePeopleMap();
@@ -300,7 +338,7 @@ export function MonthView() {
           variants={staggerContainer}
           initial={reduced ? false : "hidden"}
           animate="show"
-          className="grid grid-cols-7 gap-2"
+          className="grid grid-cols-7 gap-1 sm:gap-2 [&>*]:min-w-0"
         >
           {cells.map((c, i) =>
             c.dayNum === null || c.iso === null ? (
@@ -323,11 +361,47 @@ export function MonthView() {
         </motion.div>
       )}
 
-      <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
+      <Dialog open={!!selected} onOpenChange={(open) => { if (!open) { setSelected(null); setEditing(null); } }}>
         <DialogContent>
-          {selected && <ItemDetails item={selected} peopleMap={peopleMap} year={year} />}
+          {editing ? (
+            <>
+              <DialogTitle className="sr-only">Edit appointment</DialogTitle>
+              <AppointmentForm
+                people={Array.from(peopleMap.values())}
+                apptId={editing.appointment_id}
+                initial={formFromOccurrence(editing)}
+                seriesStart={editing.series_start}
+                onSaved={() => { setEditing(null); setSelected(null); }}
+                onCancel={() => setEditing(null)}
+              />
+            </>
+          ) : (
+            selected && (
+              <ItemDetails
+                item={selected}
+                peopleMap={peopleMap}
+                year={year}
+                onEdit={setEditing}
+                onCancelAppt={setCancelling}
+              />
+            )
+          )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={!!cancelling}
+        title={cancelling?.recurrence === "monthly" ? "Cancel every repeat?" : "Cancel this appointment?"}
+        body={
+          cancelling?.recurrence === "monthly"
+            ? "This repeats every month — cancelling removes every repeat, not just this one."
+            : cancelling?.title
+        }
+        confirmLabel={cancelling?.recurrence === "monthly" ? "Cancel every repeat" : "Cancel appointment"}
+        cancelLabel="Keep it"
+        onConfirm={() => cancelling && cancelAppt.mutate(cancelling)}
+        onCancel={() => setCancelling(null)}
+      />
     </div>
   );
 }

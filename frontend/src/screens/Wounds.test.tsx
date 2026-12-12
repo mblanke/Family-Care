@@ -110,8 +110,24 @@ describe("Wounds", () => {
         : p === "/api/people/1/wounds" ? [WOUND] : p === "/api/contacts" ? [] : { wound: WOUND, entries: [] }));
     render(<Wounds />);
     fireEvent.click(await screen.findByRole("button", { name: /Add entry/ }));
-    expect(screen.getByRole("alert").textContent).toContain("could not be loaded");
+    expect(screen.getByRole("alert").textContent).toContain("Couldn’t load this"); // retry card
+    expect(screen.getByText(/could not be loaded/)).toBeTruthy();
     expect((screen.getByRole("button", { name: /Save entry/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("keeps a typed draft when the form is closed by leaving, and drops it on Cancel", async () => {
+    role.current = "admin";
+    sessionStorage.clear();
+    const first = render(<Wounds />);
+    fireEvent.click(await screen.findByRole("button", { name: /Add entry/ }));
+    fireEvent.change(screen.getByLabelText(/Length \(cm\)/), { target: { value: "2.5" } });
+    first.unmount();
+    render(<Wounds />);
+    fireEvent.click(await screen.findByRole("button", { name: /Add entry/ }));
+    expect((screen.getByLabelText(/Length \(cm\)/) as HTMLInputElement).value).toBe("2.5");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Add entry/ }));
+    expect((screen.getByLabelText(/Length \(cm\)/) as HTMLInputElement).value).toBe("");
   });
 
   it("rounds a decimal pain score and rejects one out of range", async () => {

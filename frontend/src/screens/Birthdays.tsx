@@ -78,7 +78,7 @@ export function Birthdays({ canEdit }: { canEdit: boolean }) {
   );
 
   const remove = useApiMutation((b: Birthday) => api.delete(`/api/birthdays/${b.id}`), {
-    success: "Birthday removed",
+    success: "Birthday deleted",
     invalidate: [keys.birthdays],
     onDone: () => setToDelete(null),
   });
@@ -164,9 +164,9 @@ export function Birthdays({ canEdit }: { canEdit: boolean }) {
 
       <ConfirmDialog
         open={!!toDelete}
-        title="Remove birthday?"
+        title="Delete birthday?"
         body={toDelete?.name}
-        confirmLabel="Remove"
+        confirmLabel="Delete"
         onConfirm={() => toDelete && remove.mutate(toDelete)}
         onCancel={() => setToDelete(null)}
       />

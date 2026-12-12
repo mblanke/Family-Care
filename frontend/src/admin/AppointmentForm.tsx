@@ -2,10 +2,10 @@
 // react-hook-form + zod: errors appear inline on submit, fields never block silently.
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Car, Repeat, Save } from "lucide-react";
+import { Car, Check, Repeat, Save } from "lucide-react";
 import { api } from "../api/client";
 import { useApiMutation, keys } from "@/api/hooks";
-import type { PersonApi } from "../api/types";
+import type { Occurrence, PersonApi } from "../api/types";
 import { apptSchema, type ApptForm } from "@/lib/schemas";
 import { PersonBadge } from "../components/PersonBadge";
 import { Button } from "@/components/ui/button";
@@ -20,23 +20,55 @@ interface Props {
   people: PersonApi[];
   apptId?: number;
   initial?: Partial<ApptForm>;
+  /** First start of the series being edited; kept as the anchor unless the date is changed. */
+  seriesStart?: string | null;
   onSaved: () => void;
   onCancel: () => void;
 }
 
-function buildBody(f: ApptForm) {
+const hhmm = (iso: string | null) => (iso ? iso.slice(11, 16) : "");
+
+/** Prefill the form from a calendar occurrence, carrying its repeat setting through. */
+export function formFromOccurrence(o: Occurrence): Partial<ApptForm> {
+  return {
+    title: o.title,
+    date: o.start.slice(0, 10),
+    startTime: hhmm(o.start),
+    endTime: hhmm(o.end),
+    location: o.location ?? "",
+    personMode: o.for_both || o.person_id == null ? "both" : o.person_id,
+    needsRide: o.needs_ride,
+    monthly: o.recurrence === "monthly",
+    notes: o.notes ?? "",
+  };
+}
+
+/** `anchor` = the series start + the occurrence date the form opened with. While the
+ *  series stays monthly and the date is untouched, the series keeps its first date
+ *  (no per-occurrence exceptions exist, so sending the clicked repeat would move it). */
+const dayMs = 86_400_000;
+const utc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+const daysBetween = (a: string, b: string) => Math.round((utc(b) - utc(a)) / dayMs);
+const shiftDay = (d: string, n: number) => new Date(utc(d) + n * dayMs).toISOString().slice(0, 10);
+
+export function buildBody(f: ApptForm, anchor?: { seriesStart?: string | null; openedDate?: string }) {
   const forBoth = f.personMode === "both";
+  // Editing a series: move the series start by the same number of days, so earlier repeats stay.
+  const date =
+    f.monthly && anchor?.seriesStart && anchor.openedDate
+      ? shiftDay(anchor.seriesStart.slice(0, 10), daysBetween(anchor.openedDate, f.date))
+      : f.date;
   return {
     title: f.title,
-    start: `${f.date}T${f.startTime}:00`,
-    end: f.endTime ? `${f.date}T${f.endTime}:00` : null,
+    start: `${date}T${f.startTime}:00`,
+    end: f.endTime ? `${date}T${f.endTime}:00` : null,
     location: f.location || null,
     person_id: forBoth ? null : typeof f.personMode === "number" ? f.personMode : null,
     for_both: forBoth,
     needs_ride: f.needsRide,
     notes: f.notes || null,
     recurrence: f.monthly ? ("monthly" as const) : ("none" as const),
-    recur_day: f.monthly ? parseInt(f.date.slice(8, 10), 10) : null,
+    recur_day: f.monthly ? parseInt(date.slice(8, 10), 10) : null,
   };
 }
 
@@ -52,7 +84,7 @@ const EMPTY: ApptForm = {
   notes: "",
 };
 
-export function AppointmentForm({ people, apptId, initial, onSaved, onCancel }: Props) {
+export function AppointmentForm({ people, apptId, initial, seriesStart, onSaved, onCancel }: Props) {
   const form = useForm<ApptForm>({
     resolver: zodResolver(apptSchema),
     defaultValues: { ...EMPTY, ...initial },
@@ -60,17 +92,24 @@ export function AppointmentForm({ people, apptId, initial, onSaved, onCancel }: 
 
   const save = useApiMutation(
     (f: ApptForm) => {
-      const body = buildBody(f);
+      const body = buildBody(f, { seriesStart, openedDate: initial?.date });
       return apptId ? api.put(`/api/appointments/${apptId}`, body) : api.post("/api/appointments", body);
     },
-    { success: apptId ? "Appointment updated" : "Appointment saved", invalidate: [keys.week, keys.today], onDone: onSaved },
+    { success: apptId ? "Appointment updated" : "Appointment saved", invalidate: [keys.week, keys.today, ["appointments"]], onDone: onSaved },
   );
 
   const personMode = form.watch("personMode");
+  const editingSeries = apptId != null && initial?.monthly === true;
 
   return (
     <Card className="flex flex-col gap-4 p-6">
       <h3 className="font-display text-big font-bold">{apptId ? "Edit appointment" : "New appointment"}</h3>
+      {editingSeries && (
+        <p className="flex items-center gap-2 text-base font-semibold" role="note">
+          <Repeat className="h-5 w-5 shrink-0" aria-hidden />
+          This repeats every month — changes apply to every repeat.
+        </p>
+      )}
 
       <Form {...form}>
         <form className="flex flex-col gap-4" onSubmit={form.handleSubmit((f) => save.mutate(f))}>
@@ -147,7 +186,7 @@ export function AppointmentForm({ people, apptId, initial, onSaved, onCancel }: 
               aria-pressed={personMode === "both"}
               className={cn(
                 "rounded-2xl border-2 px-5 text-base font-bold transition-colors",
-                personMode === "both" ? "border-primary bg-primary text-primary-foreground" : "border-border",
+                personMode === "both" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card",
               )}
             >
               Both
@@ -159,11 +198,12 @@ export function AppointmentForm({ people, apptId, initial, onSaved, onCancel }: 
                 onClick={() => form.setValue("personMode", p.id)}
                 aria-pressed={personMode === p.id}
                 className={cn(
-                  "rounded-2xl p-1 transition",
-                  personMode === p.id ? "ring-2 ring-primary ring-offset-2" : "opacity-60 hover:opacity-100",
+                  "flex items-center gap-1 rounded-2xl border-2 p-1 pr-3 transition-colors",
+                  personMode === p.id ? "border-primary bg-primary/10" : "border-transparent bg-card hover:bg-accent",
                 )}
               >
                 <PersonBadge person={p} />
+                <Check aria-hidden className={cn("h-6 w-6 text-primary", personMode !== p.id && "invisible")} />
               </button>
             ))}
           </div>

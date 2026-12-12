@@ -13,6 +13,9 @@ struct TodayView: View {
     @State private var loadFailed = false
     @State private var showTodoPrompt = false
     @State private var newTodo = ""
+    /// Quick-add kind waiting for "who is this about?" when two or more people are in hospital.
+    @State private var askWho: NoteKind?
+    @Environment(\.fhScale) private var scale
 
     private var attention: [Nudge] { nudges.filter { $0.kind != "in_hospital" } }
 
@@ -20,6 +23,10 @@ struct TodayView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 ScreenHeading(text: "Today", sub: Format.day(Format.isoDate(Date())))
+
+                if session.role == .parent, let me = people.people.first(where: { $0.id == people.ownPersonId }) {
+                    PillboxCard(person: me, who: "you")
+                }
 
                 Columns {
                     ForEach(stays) { stay in
@@ -107,6 +114,17 @@ struct TodayView: View {
             Button("Add") { Task { await addTodo() } }
             Button("Cancel", role: .cancel) { newTodo = "" }
         }
+        .confirmationDialog("Who is this about?", isPresented: Binding(
+            get: { askWho != nil },
+            set: { if !$0 { askWho = nil } }
+        ), titleVisibility: .visible) {
+            ForEach(stays) { stay in
+                Button(people.name(stay.personId)) {
+                    if let kind = askWho { openComposer(kind, for: stay.personId) }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 
     // MARK: - Sections
@@ -133,13 +151,24 @@ struct TodayView: View {
         return "Day \(day) · \(admitted)"
     }
 
+    @ViewBuilder
     private func nudgeRow(_ nudge: Nudge) -> some View {
-        let target = Self.destination(for: nudge.kind)
-        return Button {
-            guard let target else { return }
-            if nudge.personId != nil { people.select(id: nudge.personId) }
-            nav.go(target, role: session.role)
-        } label: {
+        // Only a nudge that leads somewhere this account can open is a button.
+        if let target = Self.destination(for: nudge.kind, role: session.role) {
+            Button {
+                if nudge.personId != nil { people.select(id: nudge.personId) }
+                nav.go(target, role: session.role)
+            } label: {
+                nudgeBody(nudge, tappable: true)
+            }
+            .buttonStyle(PressableStyle())
+        } else {
+            nudgeBody(nudge, tappable: false)
+                .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func nudgeBody(_ nudge: Nudge, tappable: Bool) -> some View {
             Well {
                 HStack(alignment: .center, spacing: 12) {
                     Image(systemName: Self.icon(for: nudge.kind))
@@ -153,17 +182,21 @@ struct TodayView: View {
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    if target != nil {
+                    if tappable {
                         Image(systemName: "chevron.right").foregroundStyle(FH.inkSoft)
                     }
                 }
             }
-        }
-        .buttonStyle(PressableStyle())
     }
 
-    /// Where a needs-attention item leads. Kinds come from backend/app/services/care_brain.py.
-    static func destination(for kind: String) -> Screen? {
+    /// Where a needs-attention item leads for this role: nil when there is no screen for it, or
+    /// the role can't open that screen. Kinds come from backend/app/services/care_brain.py.
+    static func destination(for kind: String, role: Role = .admin) -> Screen? {
+        guard let screen = screen(for: kind), Screen.reachable(screen, for: role) else { return nil }
+        return screen
+    }
+
+    private static func screen(for kind: String) -> Screen? {
         switch kind {
         case "meds_due", "pickup_due": return .medications
         case "ride_tomorrow": return .schedule
@@ -188,29 +221,36 @@ struct TodayView: View {
 
     private var quickAdd: some View {
         Card(title: "Quick add", icon: "plus.circle.fill") {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    FilterChip(title: "Update", icon: NoteKind.update.icon) { compose(.update) }
-                    FilterChip(title: "Question", icon: NoteKind.question.icon) { compose(.question) }
-                    FilterChip(title: "Fall", icon: NoteKind.fall.icon) { compose(.fall) }
-                    FilterChip(title: "BP reading", icon: "heart.fill") { nav.go(.bp, role: session.role) }
-                    FilterChip(title: "To-do", icon: "checklist") { showTodoPrompt = true }
-                }
-                .padding(.vertical, 4)
+            FlowLayout(spacing: 8) {
+                FilterChip(title: "Update", icon: NoteKind.update.icon) { compose(.update) }
+                FilterChip(title: "Question", icon: NoteKind.question.icon) { compose(.question) }
+                FilterChip(title: "Fall", icon: NoteKind.fall.icon) { compose(.fall) }
+                FilterChip(title: "BP reading", icon: "heart.fill") { nav.go(.bp, role: session.role) }
+                FilterChip(title: "To-do", icon: "checklist") { showTodoPrompt = true }
             }
+            .padding(.vertical, 4)
         }
     }
 
+    /// One person in hospital: it's about them. Two or more: ask. None: the care log's own
+    /// person picker decides, and the form's title names who it is for.
     private func compose(_ kind: NoteKind) {
-        // If exactly one person is in hospital, that is who this is about.
-        if stays.count == 1 { people.select(id: stays[0].personId) }
+        if stays.count > 1 {
+            askWho = kind
+        } else {
+            openComposer(kind, for: stays.first?.personId)
+        }
+    }
+
+    private func openComposer(_ kind: NoteKind, for personId: Int?) {
+        if let personId { people.select(id: personId) }
         nav.careComposer = kind
         nav.go(.care, role: session.role)
     }
 
     private func birthdayLine(_ upcoming: Upcoming) -> AttributedString {
         var name = AttributedString("\(upcoming.name)'s birthday")
-        name.font = FH.font(.big, weight: .bold, display: false, scale: 1)
+        name.font = FH.font(.big, weight: .bold, display: false, scale: scale)
         let when = upcoming.daysUntil == 0 ? " is today!" : " \(Format.daysUntil(upcoming.daysUntil))"
         let turning = upcoming.turning.map { " (turning \($0))" } ?? ""
         return name + AttributedString(when + turning)
@@ -245,7 +285,10 @@ struct TodayView: View {
         data?.openTodos.removeAll { $0.id == todo.id }
         do {
             let _: Todo = try await APIClient.shared.post("/api/todos/\(todo.id)/done", DoneIn(done: true))
-            banners.confirm("Checked off")
+            banners.confirm("Checked off") {
+                let _: Todo? = try? await APIClient.shared.post("/api/todos/\(todo.id)/done", DoneIn(done: false))
+                await load()
+            }
         } catch {
             banners.error("Couldn't save. Please try again.")
             await load()

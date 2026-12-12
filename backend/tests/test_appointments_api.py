@@ -54,3 +54,16 @@ def test_list_returns_occurrences(env):
              "location": "Bank", "recurrence": "monthly", "recur_day": 5})
     r = env.get("/api/appointments", params={"start": "2026-07-01T00:00:00", "end": "2026-09-30T00:00:00"})
     assert [o["start"][:7] for o in r.json()] == ["2026-07", "2026-08", "2026-09"]
+
+
+def test_occurrences_carry_series_recurrence(env):
+    _login(env, "admin")
+    env.post("/api/appointments", json={"title": "Bank", "start": "2026-07-05T10:00:00",
+             "recurrence": "monthly", "recur_day": 5})
+    env.post("/api/appointments", json={"title": "Dentist", "start": "2026-07-09T10:00:00"})
+    r = env.get("/api/appointments", params={"start": "2026-07-01T00:00:00", "end": "2026-07-31T00:00:00"})
+    by_title = {o["title"]: o for o in r.json()}
+    assert by_title["Bank"]["recurrence"] == "monthly" and by_title["Bank"]["recur_day"] == 5
+    assert by_title["Dentist"]["recurrence"] == "none"
+    r = env.get("/api/appointments", params={"start": "2026-09-01T00:00:00", "end": "2026-09-30T00:00:00"})
+    assert r.json()[0]["series_start"].startswith("2026-07-05")

@@ -17,9 +17,10 @@ export default {
         xs: ["max(12px, 0.75rem)", { lineHeight: "1.4" }],
         sm: ["max(13px, 0.875rem)", { lineHeight: "1.45" }],
         base: ["1.375rem", { lineHeight: "1.5" }], // 22px
-        big: ["1.875rem", { lineHeight: "1.4" }], // 30px
+        // Display sizes clamp on narrow phones so Large text at 390px can't push the page sideways.
+        big: ["clamp(1.5rem, 1rem + 3vw, 1.875rem)", { lineHeight: "1.4" }], // 30px max
         title: ["2rem", { lineHeight: "1.3" }], // 32px
-        huge: ["3rem", { lineHeight: "1.2" }], // 48px (page/dashboard headings)
+        huge: ["clamp(1.75rem, 1rem + 4vw, 3rem)", { lineHeight: "1.2" }], // 48px max (page/dashboard headings)
       },
       colors: {
         // shadcn HSL token system (Bright Care palette) — see index.css :root.

@@ -5,6 +5,8 @@ import SwiftUI
 struct MonthView: View {
     @State private var monthAnchor = Date()
     @State private var occurrences: [Occurrence] = []
+    @State private var loadFailed = false
+    @Environment(\.fhScale) private var scale
 
     private var calendar: Calendar { Calendar.current }
 
@@ -46,10 +48,15 @@ struct MonthView: View {
                     IconButton(systemName: "arrow.right", label: "Next month") { shift(1) }
                 }
 
+                if loadFailed {
+                    LoadFailedCard { await load() }
+                }
+
                 let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
                 LazyVGrid(columns: columns, spacing: 4) {
-                    ForEach(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], id: \.self) { label in
+                    ForEach(Self.weekdayLabels(calendar), id: \.self) { label in
                         Text(label).fhFont(.small, weight: .bold).foregroundStyle(FH.inkSoft)
+                            .accessibilityHidden(true)
                     }
                     ForEach(cells, id: \.id) { cell in
                         dayCell(cell.day, cell.dateKey)
@@ -65,15 +72,25 @@ struct MonthView: View {
         .refreshable { await load() }
     }
 
+    /// Short weekday names starting on the calendar's first weekday (Monday in much of Canada).
+    static func weekdayLabels(_ calendar: Calendar) -> [String] {
+        let symbols = calendar.shortWeekdaySymbols
+        let first = calendar.firstWeekday - 1
+        return Array(symbols[first...] + symbols[..<first])
+    }
+
     @ViewBuilder
     private func dayCell(_ day: Int?, _ dateKey: String?) -> some View {
         let isToday = dateKey == Format.isoDate(Date())
+        let events = byDay[dateKey ?? ""] ?? []
         VStack(alignment: .leading, spacing: 2) {
             if let day {
-                Text("\(day)").fhDisplay(.small)
-                ForEach(byDay[dateKey ?? ""] ?? []) { occurrence in
+                Text("\(day)")
+                    .fhDisplay(.small)
+                    .foregroundStyle(isToday ? Color.white : FH.ink)
+                ForEach(events) { occurrence in
                     Text(occurrence.title)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 13 * scale, weight: .semibold))
                         .lineLimit(1)
                         .foregroundStyle(Color.white)
                         .padding(.horizontal, 5)
@@ -86,13 +103,22 @@ struct MonthView: View {
         .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
         .padding(6)
         .background {
-            if day != nil { WellSurface(radius: 12) }
-        }
-        .overlay {
             if isToday {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(FH.brand, lineWidth: 3)
+                // Filled, not only outlined, so "today" doesn't rely on a thin border.
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(FH.brandDark.opacity(0.85))
+            } else if day != nil {
+                WellSurface(radius: 12)
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(day == nil ? "" : cellLabel(dateKey ?? "", isToday: isToday, events: events))
+        .accessibilityHidden(day == nil)
+    }
+
+    private func cellLabel(_ dateKey: String, isToday: Bool, events: [Occurrence]) -> String {
+        let count = events.isEmpty ? "no appointments"
+            : "\(events.count) appointment\(events.count == 1 ? "" : "s"): " + events.map(\.title).joined(separator: ", ")
+        return (isToday ? "Today, " : "") + Format.day(dateKey) + ", " + count
     }
 
     private func shift(_ delta: Int) {
@@ -111,6 +137,9 @@ struct MonthView: View {
         ]
         if let list: [Occurrence] = try? await APIClient.shared.get("/api/appointments", query: query) {
             occurrences = list
+            loadFailed = false
+        } else {
+            loadFailed = true
         }
     }
 }

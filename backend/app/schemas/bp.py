@@ -36,6 +36,7 @@ class ReadingOut(BaseModel):
     taken_at: datetime
     note: str | None
     status: dict | None  # None unless a target is set; factual within/above/below
+    recorded_by: int | None = None  # user id; parents may only undo their own
 
 
 class BpView(BaseModel):

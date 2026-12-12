@@ -9,6 +9,7 @@ struct GroceryView: View {
     @State private var confirmClear = false
     @State private var editing: GroceryItem?
     @State private var editText = ""
+    @State private var loadFailed = false
 
     private static let storeLabels = ["costco": "Costco", "grocery": "Grocery store", "either": "Either store"]
 
@@ -28,8 +29,6 @@ struct GroceryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ScreenHeading(text: "Grocery")
-
                 SegControl(options: [("costco", "Costco"), ("grocery", "Grocery store"), ("all", "All")],
                            selection: $filter)
                 .accessibilityLabel("Which store")
@@ -41,27 +40,29 @@ struct GroceryView: View {
                             .fhFont(.base)
                             .onSubmit { Task { await add() } }
                             .accessibilityLabel("New grocery item")
-                        Picker("Store", selection: $newStore) {
-                            Text("Either store").tag("either")
-                            Text("Costco").tag("costco")
-                            Text("Grocery store").tag("grocery")
-                        }
-                        .pickerStyle(.menu)
-                        .tint(FH.ink)
-                        .padding(.horizontal, 8)
-                        .frame(minHeight: FH.minTouch)
-                        .chrome(radius: FH.fieldRadius)
                         BigButton(title: "Add", icon: "plus", fullWidth: false) {
                             Task { await add() }
                         }
                         .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
+                    // Store choice under the field, so the field keeps the width on a phone.
+                    FlowLayout(spacing: 8) {
+                        ForEach([("either", "Either store"), ("costco", "Costco"), ("grocery", "Grocery store")], id: \.0) { option in
+                            FilterChip(title: option.1, selected: newStore == option.0) { newStore = option.0 }
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Store for the new item")
+                }
+
+                if loadFailed && items.isEmpty {
+                    LoadFailedCard { await load() }
                 }
 
                 CardGrid {
                     ForEach(sections, id: \.key) { section in
                         Card(title: section.title, icon: "cart.fill") {
-                            if section.items.isEmpty {
+                            if section.items.isEmpty && !loadFailed {
                                 Text(filter == "all" ? "Nothing needed." : "Nothing on this list yet.")
                                     .fhFont(.base)
                                     .foregroundStyle(FH.inkSoft)
@@ -74,7 +75,7 @@ struct GroceryView: View {
                 }
 
                 if items.contains(where: \.checked) {
-                    BigButton(title: "Remove checked items", icon: "trash", variant: .secondary) {
+                    BigButton(title: "Delete checked items", icon: "trash", variant: .secondary) {
                         confirmClear = true
                     }
                 }
@@ -84,8 +85,8 @@ struct GroceryView: View {
         .groundBackground()
         .task(id: filter) { await load() }
         .refreshable { await load() }
-        .confirmationDialog("Remove all checked items?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) { Task { await clearChecked() } }
+        .confirmationDialog("Delete all checked items?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { Task { await clearChecked() } }
             Button("Keep them", role: .cancel) {}
         } message: {
             Text("They come off the list for everyone.")
@@ -96,48 +97,47 @@ struct GroceryView: View {
         )) {
             TextField("Item", text: $editText)
             Button("Save") { if let item = editing { Task { await rename(item) } } }
-            Button("Remove from list", role: .destructive) { if let item = editing { Task { await removeOne(item) } } }
+            Button("Delete", role: .destructive) { if let item = editing { Task { await removeOne(item) } } }
             Button("Cancel", role: .cancel) {}
         }
     }
 
     private func row(_ item: GroceryItem) -> some View {
-        HStack(spacing: 14) {
+        HStack(alignment: .top, spacing: 14) {
             CheckSquare(done: item.checked, itemName: item.name) {
                 Task { await check(item) }
             }
 
-            VStack(alignment: .leading, spacing: 2) {
+            // Name gets the full row width; the quantity sits underneath it.
+            VStack(alignment: .leading, spacing: 6) {
                 Text(item.name)
                     .fhFont(.big)
                     .strikethrough(item.checked)
                     .foregroundStyle(item.checked ? FH.inkSoft : FH.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture { editText = item.name; editing = item }
-                    .accessibilityHint("Tap to rename or remove")
                 if filter != "all" && item.store == "either" {
                     Text("Either store")
                         .fhFont(.small)
                         .foregroundStyle(FH.inkSoft)
                 }
+                if item.checked {
+                    Text("Quantity \(item.qty)")
+                        .fhFont(.base)
+                        .foregroundStyle(FH.inkSoft)
+                } else {
+                    BigStepper(label: item.name,
+                               value: Binding(get: { item.qty }, set: { newValue in Task { await setQty(item, newValue) } }),
+                               range: 1...999,
+                               size: .base,
+                               showLabel: false,
+                               downLabel: "One fewer \(item.name)",
+                               upLabel: "One more \(item.name)")
+                }
             }
 
-            Spacer(minLength: 0)
-
-            if item.checked {
-                Text("\(item.qty)")
-                    .fhDisplay(.big)
-                    .foregroundStyle(FH.inkSoft)
-                    .frame(minWidth: 56)
-            } else {
-                BigStepper(label: item.name,
-                           value: Binding(get: { item.qty }, set: { newValue in Task { await setQty(item, newValue) } }),
-                           range: 1...999,
-                           size: .base,
-                           showLabel: false,
-                           downLabel: "One fewer \(item.name)",
-                           upLabel: "One more \(item.name)")
+            IconButton(systemName: "pencil", label: "Edit \(item.name)") {
+                editText = item.name
+                editing = item
             }
         }
         .opacity(item.checked ? 0.6 : 1)
@@ -148,8 +148,9 @@ struct GroceryView: View {
         if filter != "all" { query.append(URLQueryItem(name: "store", value: filter)) }
         if let list: [GroceryItem] = try? await APIClient.shared.get("/api/grocery", query: query) {
             items = list
+            loadFailed = false
         } else if items.isEmpty {
-            banners.error("Couldn't load the list. Please try again.")
+            loadFailed = true
         }
     }
 
@@ -209,7 +210,7 @@ struct GroceryView: View {
         do {
             let _: OkOut = try await APIClient.shared.delete("/api/grocery/\(item.id)")
         } catch {
-            banners.error("Couldn't remove the item. Please try again.")
+            banners.error("Couldn't delete the item. \(ErrorCopy.message(for: error))")
             await load()
         }
     }
@@ -217,7 +218,7 @@ struct GroceryView: View {
     private func clearChecked() async {
         do {
             let _: RemovedOut = try await APIClient.shared.post("/api/grocery/clear-checked")
-            banners.confirm("Removed checked items")
+            banners.confirm("Checked items deleted")
             await load()
         } catch {
             banners.error("Couldn't remove the checked items. Please try again.")

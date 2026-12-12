@@ -15,6 +15,7 @@ export function ConfirmDialog({
   title,
   body,
   confirmLabel,
+  cancelLabel = "Cancel",
   onConfirm,
   onCancel,
 }: {
@@ -22,6 +23,7 @@ export function ConfirmDialog({
   title: string;
   body?: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -34,7 +36,7 @@ export function ConfirmDialog({
         {body && <div className="text-big">{body}</div>}
         <DialogFooter className="gap-touch">
           <Button variant="outline" onClick={onCancel}>
-            Keep
+            {cancelLabel}
           </Button>
           <Button variant="destructive" onClick={onConfirm}>
             {confirmLabel}

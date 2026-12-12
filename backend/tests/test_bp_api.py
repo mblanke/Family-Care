@@ -63,3 +63,19 @@ def test_status_appears_only_after_admin_sets_target(env):
     body = env.get(f"/api/people/{env.pid}/bp").json()
     assert body["readings"][0]["status"] == {"systolic": "above", "diastolic": "within"}
     assert body["target"]["doctor_label"] == "Dr. Lee"
+
+
+def test_logger_can_undo_reading_but_other_parent_cannot(env):
+    _login(env, "mom")
+    rid = env.post(f"/api/people/{env.pid}/bp", json={"systolic": 130, "diastolic": 80}).json()["id"]
+    _login(env, "admin")
+    other = env.post(f"/api/people/{env.pid}/bp", json={"systolic": 140, "diastolic": 90}).json()["id"]
+    _login(env, "mom")
+    assert env.delete(f"/api/bp/{other}").status_code == 403
+    assert env.delete(f"/api/bp/{rid}").status_code == 200
+    assert env.delete(f"/api/bp/{rid}").status_code == 404
+    ids = [r["id"] for r in env.get(f"/api/people/{env.pid}/bp").json()["readings"]]
+    assert ids == [other]
+    assert env.get(f"/api/people/{env.pid}/bp").json()["readings"][0]["recorded_by"] is not None
+    _login(env, "admin")
+    assert env.delete(f"/api/bp/{other}").status_code == 200

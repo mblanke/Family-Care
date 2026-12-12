@@ -104,8 +104,10 @@ export function ScanReview({ personId, onAdded }: { personId: number; onAdded: (
 
       {rows.map((r, i) => (
         <Card key={i} className="flex flex-col gap-2 p-3">
-          <Input aria-label="Medication name" value={r.name} onChange={(e) => edit(i, { name: e.target.value })} />
-          <Input aria-label="Dose" value={r.dose} onChange={(e) => edit(i, { dose: e.target.value })} />
+          <Label htmlFor={`scan-name-${i}`} className="text-base font-bold">Medication name</Label>
+          <Input id={`scan-name-${i}`} value={r.name} onChange={(e) => edit(i, { name: e.target.value })} />
+          <Label htmlFor={`scan-dose-${i}`} className="text-base font-bold">Dose</Label>
+          <Input id={`scan-dose-${i}`} value={r.dose} onChange={(e) => edit(i, { dose: e.target.value })} />
           <div className="grid grid-cols-4 gap-2">
             {SLOTS.map(([key, label]) => (
               <div key={key} className="flex flex-col items-center gap-1">

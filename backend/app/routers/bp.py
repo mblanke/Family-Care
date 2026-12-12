@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta, UTC
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import current_user, require_role
+from app.models.bp_reading import BpReading
 from app.models.user import User
 from app.schemas.bp import BpIn, TargetIn, TargetOut, ReadingOut, BpView
 from app.services import bp as svc
@@ -30,6 +31,7 @@ def get_bp(
             pulse=r.pulse,
             taken_at=r.taken_at,
             note=r.note,
+            recorded_by=r.recorded_by,
             status=svc.status_for(r, target),
         )
         for r in rows
@@ -62,7 +64,24 @@ def log_reading(
         taken_at=r.taken_at,
         note=r.note,
         status=svc.status_for(r, svc.get_target(db, pid)),
+        recorded_by=r.recorded_by,
     )
+
+
+@router.delete("/bp/{reading_id}")
+def delete_reading(
+    reading_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(_logger),
+):
+    """Undo a mistaken reading. Parents may only remove readings they logged themselves."""
+    r = db.get(BpReading, reading_id)
+    if r is None:
+        raise HTTPException(404, "Reading not found")
+    if user.role == "parent" and r.recorded_by != user.id:
+        raise HTTPException(403, "Only the person who logged this reading can remove it")
+    svc.delete_reading(db, r)
+    return {"ok": True}
 
 
 @router.put("/people/{pid}/bp/target", response_model=TargetOut)

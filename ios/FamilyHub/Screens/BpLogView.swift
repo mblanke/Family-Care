@@ -8,11 +8,14 @@ struct BpLogView: View {
     @State private var view: BpView?
     @State private var days = "30"       // 30 | 90 | 0 (all)
     @State private var showPulse = false
-    @State private var systolic = 120
-    @State private var diastolic = 80
-    @State private var pulse = 70
+    // Start empty: a prefilled 120/80 could be saved by accident as if it were measured.
+    @State private var systolic: Int?
+    @State private var diastolic: Int?
+    @State private var pulse: Int?
     @State private var showTargetForm = false
     @State private var pdfURL: URL?
+    @State private var loadFailed = false
+    @State private var pendingDelete: Reading?
 
     private var trendTitle: String {
         days == "0" ? "Trend, all readings" : "Trend, last \(days) days"
@@ -21,8 +24,6 @@ struct BpLogView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ScreenHeading(text: "Blood pressure")
-
                 PersonPicker(store: people)
 
                 SplitColumns {
@@ -68,7 +69,9 @@ struct BpLogView: View {
                     }
                 }
 
-                if view == nil {
+                if view == nil && loadFailed {
+                    LoadFailedCard { await load() }
+                } else if view == nil && !people.loadFailed {
                     ProgressView().frame(maxWidth: .infinity)
                 }
 
@@ -88,6 +91,19 @@ struct BpLogView: View {
         .sheet(isPresented: $showTargetForm) {
             BpTargetSheet(person: people.selected, existing: view?.target) { await load() }
         }
+        .confirmationDialog("Delete this reading?", isPresented: Binding(
+            get: { pendingDelete != nil },
+            set: { if !$0 { pendingDelete = nil } }
+        ), titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                if let reading = pendingDelete { Task { await delete(reading) } }
+            }
+            Button("Keep it", role: .cancel) {}
+        } message: {
+            if let reading = pendingDelete {
+                Text("\(reading.systolic)/\(reading.diastolic) from \(Format.dayAndTime(reading.takenAt)).")
+            }
+        }
     }
 
     private var entryCard: some View {
@@ -102,37 +118,26 @@ struct BpLogView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            BigButton(title: "Save reading", icon: "checkmark", variant: .confirm) {
+            Text("Tap a number to type it, or hold + or − to move faster. Pulse is optional.")
+                .fhFont(.small)
+                .foregroundStyle(FH.inkSoft)
+            BigButton(title: "Save reading for \(people.saveTarget(people.selected))", icon: "checkmark", variant: .confirm) {
                 Task { await save() }
             }
-            .disabled(people.selected == nil)
+            .disabled(!BpEntry.canSave(systolic: systolic, diastolic: diastolic) || people.selected == nil)
         }
     }
 
     @ViewBuilder
     private var steppers: some View {
-        BigStepper(label: "Top (systolic)", value: $systolic, range: 60...260)
-        BigStepper(label: "Bottom (diastolic)", value: $diastolic, range: 30...180)
-        BigStepper(label: "Pulse", value: $pulse, range: 30...220)
+        BigStepper(label: "Top (systolic)", optional: $systolic, range: 60...260, start: 120)
+        BigStepper(label: "Bottom (diastolic)", optional: $diastolic, range: 30...180, start: 80)
+        BigStepper(label: "Pulse", optional: $pulse, range: 30...220, start: 70)
     }
 
+    @ViewBuilder
     private var exportRow: some View {
-        Group {
-            if let pdfURL {
-                ShareLink(item: pdfURL) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "printer.fill")
-                        Text("Print or save as PDF")
-                    }
-                    .fhFont(.base, weight: .bold)
-                    .foregroundStyle(FH.ink)
-                    .padding(.horizontal, 24)
-                    .frame(maxWidth: .infinity, minHeight: FH.minTouch)
-                    .chrome()
-                }
-                .buttonStyle(PressableStyle())
-            }
-        }
+        if let pdfURL { PDFShareButton(url: pdfURL) }
     }
 
     private func readingRow(_ reading: Reading) -> some View {
@@ -146,6 +151,11 @@ struct BpLogView: View {
                 Text(Format.dayAndTime(reading.takenAt))
                     .fhFont(.base)
                     .multilineTextAlignment(.trailing)
+                if BpEntry.canDelete(reading, role: session.role, userId: session.user?.id) {
+                    IconButton(systemName: "trash", label: "Delete reading \(reading.systolic) over \(reading.diastolic)", size: 52) {
+                        pendingDelete = reading
+                    }
+                }
             }
             if let status = reading.status {
                 // Neutral wording only — never colour, never judgment.
@@ -164,22 +174,50 @@ struct BpLogView: View {
         if let data: BpView = try? await APIClient.shared.get("/api/people/\(person.id)/bp",
                                                               query: [URLQueryItem(name: "days", value: days)]) {
             view = data
+            loadFailed = false
             pdfURL = BpReport.makePDF(person: person, view: data, days: days)
         } else if view == nil {
-            banners.error("Couldn't load the readings. Please try again.")
+            loadFailed = true
         }
     }
 
     private func save() async {
-        guard let person = people.selected else { return }
+        guard let person = people.selected, let systolic, let diastolic else { return }
+        let who = people.saveTarget(person)
         do {
-            let _: Reading = try await APIClient.shared.post("/api/people/\(person.id)/bp",
-                                                             BpIn(systolic: systolic, diastolic: diastolic, pulse: pulse))
-            banners.confirm("Reading saved")
+            let saved: Reading = try await APIClient.shared.post("/api/people/\(person.id)/bp",
+                                                                 BpIn(systolic: systolic, diastolic: diastolic, pulse: pulse))
+            self.systolic = nil
+            self.diastolic = nil
+            self.pulse = nil
+            banners.confirm("Saved \(systolic)/\(diastolic) for \(who)") {
+                await delete(saved, announce: "Reading removed")
+            }
             await load()
         } catch {
-            banners.error("Couldn't save the reading. Please try again.")
+            banners.error("Couldn't save the reading. \(ErrorCopy.message(for: error))")
         }
+    }
+
+    private func delete(_ reading: Reading, announce: String = "Reading deleted") async {
+        do {
+            let _: OkOut = try await APIClient.shared.delete("/api/bp/\(reading.id)")
+            banners.confirm(announce)
+            await load()
+        } catch {
+            banners.error(ErrorCopy.message(for: error))
+        }
+    }
+}
+
+/// Pure rules for the new-reading card (unit-tested).
+enum BpEntry {
+    /// Saving needs both numbers; pulse is optional.
+    static func canSave(systolic: Int?, diastolic: Int?) -> Bool { systolic != nil && diastolic != nil }
+
+    /// Parents may only delete readings they logged (the server refuses the rest).
+    static func canDelete(_ reading: Reading, role: Role, userId: Int?) -> Bool {
+        role != .parent || (reading.recordedBy != nil && reading.recordedBy == userId)
     }
 }
 
@@ -198,6 +236,10 @@ struct BpTargetSheet: View {
     @State private var diaHigh = 80
     @State private var doctorLabel = ""
     @State private var errorText: String?
+    @State private var initial = ""
+
+    private var snapshot: String { "\(sysLow)|\(sysHigh)|\(diaLow)|\(diaHigh)|\(doctorLabel)" }
+    private var canSave: Bool { !doctorLabel.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         NavigationStack {
@@ -207,7 +249,9 @@ struct BpTargetSheet: View {
                     Stepper("Top, high end: \(sysHigh)", value: $sysHigh, in: 50...260)
                     Stepper("Bottom, low end: \(diaLow)", value: $diaLow, in: 30...150)
                     Stepper("Bottom, high end: \(diaHigh)", value: $diaHigh, in: 30...180)
-                    TextField("Doctor or clinic that set this target", text: $doctorLabel)
+                    FieldLabel(title: "Doctor or clinic that set this target") {
+                        TextField("", text: $doctorLabel).fhField()
+                    }
                 } footer: {
                     Text("Enter the range your doctor gave. Each reading is then marked within, above or below that range. The app never decides what is normal.")
                 }
@@ -219,11 +263,13 @@ struct BpTargetSheet: View {
             .navigationTitle("Doctor's target")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { Task { await save() } }
-                        .disabled(doctorLabel.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(!canSave)
                 }
+            }
+            .formSheetGuard(hasChanges: snapshot != initial, saveTitle: "Save target", canSave: canSave) {
+                Task { await save() }
             }
             .onAppear {
                 if let existing {
@@ -231,6 +277,7 @@ struct BpTargetSheet: View {
                     diaLow = existing.diaLow; diaHigh = existing.diaHigh
                     doctorLabel = existing.doctorLabel
                 }
+                initial = snapshot
             }
         }
     }
@@ -245,7 +292,7 @@ struct BpTargetSheet: View {
             await onSaved()
             dismiss()
         } catch {
-            errorText = "Couldn't save the target. Please try again."
+            errorText = "Couldn't save the target. \(ErrorCopy.message(for: error))"
         }
     }
 }

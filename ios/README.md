@@ -1,7 +1,8 @@
 # FamilyHub — native iOS app (iPhone + iPad)
 
 Native SwiftUI client for family-hub. The care log, hospital stays and staff summary exist only
-here so far; bills, pillbox check-off, pickups, check-in, photos and weather exist only on the web.
+here so far; bills, pickups, check-in, photos and weather exist only on the web. The pillbox
+("Taken today") is on the parent's Today and on Medications.
 Talks to the same FastAPI backend over Tailscale (`https://atlas.tail8d54ec.ts.net`),
 using the same session-cookie login. Light appearance only.
 
@@ -12,14 +13,21 @@ using the same session-cookie login. Light appearance only.
 - `FamilyHub/Api` — `APIClient` (cookie session, 401 → keychain re-login, no-trailing-slash
   and HTML-fallthrough guards), Codable models, keychain wrapper
 - `FamilyHub/App` — app entry, session state, role-based shell. iPhone: five tabs (Today, Care,
-  Meds, Lists, More; parents get Today, Meds, Lists, Blood Pressure, Contacts). iPad: sidebar with
-  every screen. `Navigator` lets Today's cards jump to a screen; `PeopleStore` holds the Dad/Mom
+  Medications, Lists, More; parents get Today, Medications, Lists, Blood Pressure, Contacts). iPad: sidebar
+  with every screen, grouped Care / Plans / People / Admin. Sign out lives at the end of More (or the
+  sidebar) with a confirmation, and is hidden for parents. Text size is a menu (parents: Standard or
+  Large only); `RootView` holds navigation and people state above the size rebuild so changing size
+  keeps your place. `Navigator` lets Today's cards jump to a screen; `PeopleStore` holds the Dad/Mom
   choice for all screens and remembers it
 - `FamilyHub/Screens` — one view per screen, mirroring the web behavior
 - `FamilyHub/Components` — the "liquid metal" materials (`Materials.swift`: platinum ground,
   glass cards, chrome controls, metal action fills, field style) and shared controls
   (`Controls.swift`: BigButton variants, SegControl, BigStepper, CheckSquare, Card with optional
-  tint, Well, Chip, FilterChip)
+  tint, Well, Chip, FilterChip, PDFShareButton, and `formSheetGuard` — Cancel asks before discarding,
+  swipe-down blocked while there are changes, big Save at the bottom). `FlowLayout` (in `Columns.swift`)
+  wraps chip rows
+- `FamilyHub/Lib/Drafts.swift` — unsaved wound-entry and care-note text, per account, cleared on save,
+  discard and sign-out. `ErrorCopy` (in `APIClient.swift`) turns failures into plain words
 - `FamilyHub/Fonts` — Sora (headings) and Atkinson Hyperlegible (text), registered via
   `UIAppFonts` in `project.yml`; OFL licences alongside
 - `FamilyHub/Lib` — design tokens (`Theme.swift`, mirrors `frontend/tailwind.config.ts`) and

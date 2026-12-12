@@ -1,10 +1,10 @@
 import { motion } from "framer-motion";
-import { CalendarClock, Car, ListTodo, Cake, MapPin, Receipt, Pill, NotebookPen, Volume2 } from "lucide-react";
+import { CalendarClock, Car, ListTodo, Cake, MapPin, Receipt, Pill, NotebookPen, Volume2, Check } from "lucide-react";
 import { useCareFeed, useToday, usePeopleMap, useApiMutation, keys } from "@/api/hooks";
 import { api } from "../api/client";
 import type { Occurrence, BillDue, PickupDue } from "../api/types";
 import type { Person } from "../lib/people";
-import { formatTime, formatCountdown } from "../lib/format";
+import { formatTime, formatCountdown, formatDay } from "../lib/format";
 import { useNow } from "@/lib/useNow";
 import { useAuth } from "../lib/auth";
 import { Card } from "@/components/ui/card";
@@ -16,6 +16,7 @@ import { StatCard } from "@/components/StatCard";
 import { ErrorState } from "@/components/QueryState";
 import { CareFeed } from "@/components/CareFeed";
 import { CheckinCard } from "@/components/CheckinCard";
+import { PillboxToday } from "@/components/PillboxToday";
 import { WeatherChip } from "@/components/WeatherChip";
 import { PhotoCard } from "@/components/PhotoCard";
 import { TalkToBoard } from "@/components/TalkToBoard";
@@ -58,12 +59,15 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
     day: "numeric",
   });
   const next = data.appointments[0];
-  const nextBirthday = data.upcoming_birthdays[0];
+  const isParent = user?.role === "parent";
+  const go = (tab: string) => () => onNavigate?.(tab);
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      <header className="flex items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
+      {isParent && user?.person_id != null && <PillboxToday personId={user.person_id} />}
+
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
           <p className="text-base font-semibold text-muted-foreground">{greetingFor(now.getHours())}</p>
           <h2 className="font-display text-huge font-bold leading-tight">{dateLine}</h2>
           <WeatherChip />
@@ -84,30 +88,47 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
         </div>
       </header>
 
-      <CheckinCard checkedIn={data.checked_in_today} />
+      {/* The check-in is the parent's own "we're fine" signal; family only read its status. */}
+      {isParent ? (
+        <CheckinCard checkedIn={data.checked_in_today} />
+      ) : (
+        data.checked_in_today != null && (
+          <p className="flex items-center gap-2 text-base font-semibold text-muted-foreground" role="status">
+            {data.checked_in_today && <Check className="h-5 w-5 shrink-0 text-confirm" aria-hidden />}
+            {data.checked_in_today ? "The parents checked in today." : "No check-in from the parents yet today."}
+          </p>
+        )
+      )}
 
       <NextUp appt={next} person={next?.person_id != null ? map.get(next.person_id) : undefined} now={now} />
 
-      <CareFeed onNavigate={onNavigate ?? (tab => { if (tab === "notes") onOpenNotes?.(); })} />
+      {/* Bills and pickups have their own sections below — don't say them twice. */}
+      <CareFeed
+        exclude={["bill_due", "pickup_due"]}
+        onNavigate={onNavigate ?? (tab => { if (tab === "notes") onOpenNotes?.(); })}
+      />
 
       <TalkToBoard />
 
-      <motion.div
-        variants={staggerContainer}
-        initial="hidden"
-        animate="show"
-        className="grid grid-cols-2 gap-4 lg:grid-cols-4"
-      >
-        <StatCard icon={CalendarClock} value={data.appointments.length} label="Appointments today" tint="appt" />
-        <StatCard icon={Car} value={data.rides_today.length} label="Rides today" tint="appt" />
-        <StatCard icon={ListTodo} value={data.open_todos.length} label="To-dos open" tint="note" />
-        <StatCard
-          icon={Cake}
-          value={nextBirthday?.days_until ?? 0}
-          label={nextBirthday ? `days to ${nextBirthday.name}'s birthday` : "No upcoming birthdays"}
-          tint="fete"
-        />
-      </motion.div>
+      {/* Glanceable counts for the family; each opens its section. Parents get the pillbox instead. */}
+      {!isParent && (
+        <motion.div
+          variants={staggerContainer}
+          initial="hidden"
+          animate="show"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+        >
+          {[
+            { icon: CalendarClock, value: data.appointments.length, label: "Appointments today", tab: "schedule" },
+            { icon: Car, value: data.rides_today.length, label: "Rides today", tab: "schedule" },
+            { icon: ListTodo, value: data.open_todos.length, label: "To-dos open", tab: "todo" },
+          ].map(({ tab, ...c }) => (
+            <button key={c.label} onClick={go(tab)} className="h-full text-left" aria-label={`${c.value} ${c.label} — open`}>
+              <StatCard {...c} tint={tab === "todo" ? "note" : "appt"} />
+            </button>
+          ))}
+        </motion.div>
+      )}
 
       {data.bills_due.length > 0 && (
         <motion.section variants={staggerContainer} initial="hidden" animate="show" className="flex flex-col gap-3">
@@ -135,7 +156,7 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
           <h3 className="font-display text-big font-bold">Medication pickups</h3>
           {data.med_pickups_due.map((p: PickupDue) => (
             <motion.div key={p.person_id} variants={fadeUpItem}>
-              <Card className="flex items-center justify-between gap-4 border-tint-med-border bg-tint-med p-4">
+              <Card className="flex flex-wrap items-center justify-between gap-4 border-tint-med-border bg-tint-med p-4">
                 <div className="flex items-center gap-4">
                   <span className="grid h-12 w-12 shrink-0 place-content-center rounded-2xl bg-card/70 text-tint-med-ink">
                     <Pill className="h-6 w-6" />
@@ -143,7 +164,7 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
                   <p className="text-big">
                     <span className="font-semibold">Pick up {p.person_name}'s meds</span>
                     {" · "}
-                    {p.next_pickup}
+                    {formatDay(p.next_pickup)}
                   </p>
                 </div>
                 {user?.role === "admin" && (
@@ -221,10 +242,10 @@ function NextUp({ appt, person, now }: { appt?: Occurrence; person?: Person; now
           style={{ background: "radial-gradient(circle, #fff6d9 0%, #ffe9a8 45%, rgba(255,233,168,0) 72%)" }}
         />
       )}
-      <div className={cn("relative flex items-center justify-between gap-3 px-6 py-3", part.topText)}>
-        <p className="text-base font-bold uppercase tracking-wide">Next up · {part.label}</p>
+      <div className={cn("relative flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-6 py-3", part.topText)}>
+        <p className="whitespace-nowrap text-base font-bold uppercase tracking-wide">Next up</p>
         {appt?.needs_ride && (
-          <Badge variant="outline" className="border-current bg-white/25 text-current">
+          <Badge variant="outline" className="whitespace-nowrap border-current bg-white/25 text-current">
             <Car className="h-5 w-5" /> {appt.driver_name ? `${appt.driver_name} is driving` : "Needs a ride"}
           </Badge>
         )}

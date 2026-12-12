@@ -12,7 +12,7 @@ struct LoginView: View {
     @State private var showPassword = false
     @State private var errorText: String?
     @State private var busy = false
-    @State private var showServerField = APIClient.shared.serverURL.isEmpty
+    @State private var showServerField = false
 
     var body: some View {
         ScrollView {
@@ -28,30 +28,6 @@ struct LoginView: View {
                         Text("Sign in to see today's plan.")
                             .fhFont(.base)
                             .foregroundStyle(FH.inkSoft)
-                    }
-
-                    if showServerField {
-                        FieldLabel(title: "Server address") {
-                            TextField(Self.defaultServer, text: $server)
-                                .fhField()
-                                .fhFont(.base)
-                                .keyboardType(.URL)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                            Text("The Tailscale address of the family server.")
-                                .fhFont(.small)
-                                .foregroundStyle(FH.inkSoft)
-                        }
-                    } else {
-                        Button {
-                            showServerField = true
-                        } label: {
-                            Text("Change server (\(server))")
-                                .fhFont(.small)
-                                .foregroundStyle(FH.inkSoft)
-                                .frame(minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
                     }
 
                     FieldLabel(title: "Username") {
@@ -100,7 +76,25 @@ struct LoginView: View {
                         Task { await signIn() }
                     }
                     .disabled(busy || username.isEmpty || password.isEmpty || server.isEmpty)
-                    .opacity(busy || username.isEmpty || password.isEmpty || server.isEmpty ? 0.6 : 1)
+
+                    // The address is always filled in (saved or the family default), so it lives
+                    // out of the way; only someone setting the app up needs it.
+                    DisclosureGroup("Advanced", isExpanded: $showServerField) {
+                        FieldLabel(title: "Family server address") {
+                            TextField(Self.defaultServer, text: $server)
+                                .fhField()
+                                .fhFont(.base)
+                                .keyboardType(.URL)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            Text("Only change this if the person who set up the app asks you to.")
+                                .fhFont(.small)
+                                .foregroundStyle(FH.inkSoft)
+                        }
+                        .padding(.top, 8)
+                    }
+                    .fhFont(.base, weight: .bold)
+                    .tint(FH.ink)
                 }
                 .padding(28)
                 .glass(radius: 36)
@@ -161,11 +155,11 @@ struct LoginView: View {
             while cleaned.hasSuffix("/") { cleaned = String(cleaned.dropLast()) }
             if !cleaned.contains("://") { cleaned = "http://" + cleaned }
             try await session.login(server: cleaned, username: username, password: password)
-        } catch let error as URLError {
-            _ = error
-            errorText = "Couldn't reach the server. Check the connection and try again."
+        } catch let error as APIError where error.isAuthFailure {
+            // At sign-in a 401 means the username or password, not an expired session.
+            errorText = "That username and password don't match. Check them and try again."
         } catch {
-            errorText = error.localizedDescription
+            errorText = ErrorCopy.message(for: error)
         }
     }
 }

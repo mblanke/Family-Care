@@ -82,3 +82,10 @@ def status_for(reading: BpReading, target: BpTarget | None) -> dict | None:
         "systolic": _band(reading.systolic, target.sys_low, target.sys_high),
         "diastolic": _band(reading.diastolic, target.dia_low, target.dia_high),
     }
+
+
+
+def delete_reading(db: Session, r: BpReading) -> None:
+    """Remove a reading (undo a mistaken entry)."""
+    db.delete(r)
+    db.commit()

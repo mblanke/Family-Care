@@ -12,7 +12,7 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .today: return "Today"
         case .care: return "Care"
-        case .medications: return "Meds"
+        case .medications: return "Medications"
         case .lists: return "Lists"
         case .more: return "More"
         case .summary: return "Summary for staff"
@@ -65,6 +65,23 @@ enum Screen: String, CaseIterable, Identifiable, Hashable {
     static func sidebar(for role: Role) -> [Screen] {
         tabs(for: role).filter { $0 != .more } + moreItems(for: role)
     }
+
+    /// Whether this role can open the screen at all (on either layout).
+    static func reachable(_ screen: Screen, for role: Role) -> Bool {
+        sidebar(for: role).contains(screen)
+    }
+
+    private static let groups: [(title: String, screens: [Screen])] = [
+        ("Care", [.today, .care, .summary, .wounds, .medications, .bp]),
+        ("Plans", [.lists, .schedule, .month]),
+        ("People", [.contacts, .birthdays]),
+        ("Admin", [.accounts]),
+    ]
+
+    /// The given screens in titled groups (Care, Plans, People, Admin), empty groups left out.
+    static func sections(of screens: [Screen]) -> [(title: String, screens: [Screen])] {
+        groups.map { ($0.title, $0.screens.filter(screens.contains)) }.filter { !$0.1.isEmpty }
+    }
 }
 
 /// App-wide navigation state, so Today's cards and quick-add buttons can jump to a screen.
@@ -78,6 +95,7 @@ final class Navigator {
     var careComposer: NoteKind?
 
     func go(_ screen: Screen, role: Role) {
+        guard Screen.reachable(screen, for: role) else { return }
         if !isCompact || Screen.tabs(for: role).contains(screen) {
             selection = screen
             morePath = []
@@ -94,9 +112,10 @@ struct AppShellView: View {
     @Environment(\.fhScale) private var fontFactor
     /// Size of the iPad content column, measured so screens know when two columns fit.
     @State private var detailSize = CGSize.zero
-    @State private var banners = BannerCenter()
-    @State private var nav = Navigator()
-    @State private var people = PeopleStore()
+    @Environment(BannerCenter.self) private var banners
+    @Environment(Navigator.self) private var nav
+    @Environment(PeopleStore.self) private var people
+    @State private var confirmSignOut = false
 
     var body: some View {
         Group {
@@ -107,10 +126,10 @@ struct AppShellView: View {
             }
         }
         .bannerOverlay()
-        .environment(banners)
-        .environment(nav)
-        .environment(people)
-        .task { await people.load() }
+        .task {
+            people.ownPersonId = session.role == .parent ? session.user?.personId : nil
+            await people.load()
+        }
         .onAppear {
             nav.isCompact = sizeClass != .regular
             debugSelectTab()
@@ -123,6 +142,7 @@ struct AppShellView: View {
         }
         .sensoryFeedback(.success, trigger: banners.confirmCount)
         .sensoryFeedback(.error, trigger: banners.errorCount)
+        .signOutConfirmation(isPresented: $confirmSignOut)
     }
 
     /// Debug-build hook: FH_AUTO_TAB jumps straight to a screen so simulator
@@ -142,12 +162,30 @@ struct AppShellView: View {
     // iPad: sidebar navigation.
     private var splitLayout: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            List(Screen.sidebar(for: session.role),
-                 selection: Binding(get: { Optional(nav.selection) }, set: { nav.selection = $0 ?? .today })) { screen in
-                Label(screen.title, systemImage: screen.icon)
-                    .fhFont(.base, weight: .bold)
-                    .frame(minHeight: FH.minTouch - 16)
-                    .tag(screen)
+            List(selection: Binding(get: { Optional(nav.selection) }, set: { nav.selection = $0 ?? .today })) {
+                ForEach(Screen.sections(of: Screen.sidebar(for: session.role)), id: \.title) { section in
+                    Section(section.title) {
+                        ForEach(section.screens) { screen in
+                            Label(screen.title, systemImage: screen.icon)
+                                .fhFont(.base, weight: .bold)
+                                .frame(minHeight: FH.minTouch - 16)
+                                .tag(screen)
+                        }
+                    }
+                }
+                // Parents never see Sign out: getting back in needs the password.
+                if session.role != .parent {
+                    Section {
+                        Button {
+                            confirmSignOut = true
+                        } label: {
+                            Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                                .fhFont(.base, weight: .bold)
+                                .foregroundStyle(FH.ink)
+                                .frame(minHeight: FH.minTouch - 16)
+                        }
+                    }
+                }
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
@@ -180,7 +218,7 @@ struct AppShellView: View {
                 Group {
                     if screen == .more {
                         NavigationStack(path: $nav.morePath) {
-                            MoreView()
+                            MoreView { confirmSignOut = true }
                                 .navigationTitle("More")
                                 .toolbar { headerToolbar }
                                 .toolbarBackground(.visible, for: .navigationBar)
@@ -210,41 +248,26 @@ struct AppShellView: View {
     private var headerToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             let size = session.storedScale
-            Button {
-                Task { await session.setFontScale(size.next) }
+            Menu {
+                Picker("Text size", selection: Binding(get: { size }, set: { next in
+                    Task { await session.setFontScale(next) }
+                })) {
+                    ForEach(FHScale.choices(for: session.role), id: \.self) { option in
+                        Text(option.label).tag(option)
+                    }
+                }
             } label: {
                 HStack(spacing: 6) {
                     Text("Aa").fhDisplay(.small)
-                    // Phones have no room for the words beside Sign out; the label is still read aloud.
-                    if !nav.isCompact {
-                        Text(size.label).fhFont(.small, weight: .bold)
-                    }
+                    Text(size.label).fhFont(.small, weight: .bold)
                 }
                 .fixedSize()
                 .foregroundStyle(FH.ink)
                 .padding(.horizontal, 12)
-                .frame(minHeight: 40)
+                .frame(minHeight: 44)
                 .chrome()
             }
-            .buttonStyle(PressableStyle())
-            .accessibilityLabel("Text size: \(size.label). Tap to change")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                Task { await session.logout() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "rectangle.portrait.and.arrow.right")
-                    Text("Sign out").fhFont(.small, weight: .bold)
-                }
-                .fixedSize()
-                .foregroundStyle(FH.ink)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 40)
-                .chrome()
-            }
-            .buttonStyle(PressableStyle())
-            .accessibilityLabel("Sign out")
+            .accessibilityLabel("Text size: \(size.label)")
         }
     }
 
@@ -287,14 +310,21 @@ struct ListsView: View {
     }
 }
 
-/// Everything that is not one of the four main tabs.
+/// Everything that is not one of the four main tabs, in groups, with Sign out at the end.
 struct MoreView: View {
     @Environment(AppSession.self) private var session
+    var onSignOut: () -> Void = {}
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
-                ForEach(Screen.moreItems(for: session.role)) { screen in
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Screen.sections(of: Screen.moreItems(for: session.role)), id: \.title) { section in
+                    Text(section.title)
+                        .fhFont(.small, weight: .bold)
+                        .foregroundStyle(FH.inkSoft)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.top, 8)
+                    ForEach(section.screens) { screen in
                     NavigationLink(value: screen) {
                         HStack(spacing: 14) {
                             Image(systemName: screen.icon)
@@ -310,10 +340,37 @@ struct MoreView: View {
                         .glass()
                     }
                     .buttonStyle(PressableStyle())
+                    }
+                }
+                if session.role != .parent {
+                    BigButton(title: "Sign out", icon: "rectangle.portrait.and.arrow.right", variant: .secondary,
+                              action: onSignOut)
+                        .padding(.top, 20)
                 }
             }
             .padding(16)
         }
         .groundBackground()
+    }
+}
+
+extension View {
+    /// "Sign out?" with the consequence spelled out, shared by the More list and the iPad sidebar.
+    func signOutConfirmation(isPresented: Binding<Bool>) -> some View {
+        modifier(SignOutConfirmation(isPresented: isPresented))
+    }
+}
+
+private struct SignOutConfirmation: ViewModifier {
+    @Environment(AppSession.self) private var session
+    @Binding var isPresented: Bool
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Sign out?", isPresented: $isPresented, titleVisibility: .visible) {
+            Button("Sign out", role: .destructive) { Task { await session.logout() } }
+            Button("Stay signed in", role: .cancel) {}
+        } message: {
+            Text("You'll need the password to get back in.")
+        }
     }
 }

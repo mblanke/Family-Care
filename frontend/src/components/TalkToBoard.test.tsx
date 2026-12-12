@@ -48,7 +48,22 @@ describe("TalkToBoard", () => {
   it("shows a typed fallback when speech is unsupported", async () => {
     (voice.speechRecognitionSupported as any).mockReturnValue(false);
     render(<TalkToBoard />);
-    await waitFor(() => screen.getByText(/Voice isn't available here/i));
-    expect(screen.getByLabelText(/type a command/i)).toBeTruthy();
+    expect(await screen.findByLabelText(/Voice isn't available here/i)).toBeTruthy();
+  });
+
+  it("an example chip fills the box without sending; a not-understood answer stays neutral", async () => {
+    (voice.speechRecognitionSupported as any).mockReturnValue(true);
+    (api.post as any) = vi.fn().mockResolvedValue({
+      action: "unknown", params: {}, confidence: 0, needs_confirmation: false, speak: "Sorry, I didn't get that.",
+    });
+    render(<TalkToBoard />);
+    fireEvent.click(screen.getByRole("button", { name: /Add milk to the grocery list/ }));
+    expect(api.post).not.toHaveBeenCalled();
+    expect((screen.getByLabelText(/Or type it/) as HTMLInputElement).value).toBe("Add milk to the grocery list");
+    fireEvent.click(screen.getByRole("button", { name: "Send command" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/voice/interpret", { transcript: "Add milk to the grocery list" }));
+    const status = await screen.findByRole("status");
+    expect(status.className).toContain("text-foreground");
+    expect(status.className).not.toContain("text-confirm");
   });
 });

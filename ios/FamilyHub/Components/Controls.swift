@@ -6,6 +6,7 @@ enum ButtonVariant {
 
 /// Big metal pill button (>=64pt touch target, text + optional icon — never colour alone).
 struct BigButton: View {
+    @Environment(\.isEnabled) private var isEnabled
     var title: String
     var icon: String?
     var variant: ButtonVariant = .primary
@@ -31,6 +32,9 @@ struct BigButton: View {
                 case .secondary: ChromeSurface()
                 }
             }
+            // Disabled: faded and flat, so it never looks tappable.
+            .opacity(isEnabled ? 1 : 0.45)
+            .saturation(isEnabled ? 1 : 0.2)
         }
         .buttonStyle(PressableStyle())
     }
@@ -85,20 +89,51 @@ struct SegControl: View {
         }
         .padding(6)
         .chrome()
+        // A labelled group: callers' .accessibilityLabel names the tray, options stay buttons.
+        .accessibilityElement(children: .contain)
     }
 }
 
-/// Big −/value/+ stepper used by grocery qty and BP entry.
+/// Big −/value/+ stepper used by grocery qty and BP entry. With an optional value it starts
+/// empty ("—") and the first tap sets `start`; `typeable` lets the number be typed on a number pad;
+/// `repeats` steps continuously while a button is held.
 struct BigStepper: View {
     enum Size { case big, base }
 
     var label: String
-    @Binding var value: Int
+    @Binding var value: Int?
     var range: ClosedRange<Int> = 1...999
     var size: Size = .big
     var showLabel: Bool = true
     var downLabel: String?
     var upLabel: String?
+    var start: Int = 1
+    var typeable = false
+    var repeats = false
+
+    @State private var typing = false
+    @State private var typed = ""
+
+    init(label: String, value: Binding<Int>, range: ClosedRange<Int> = 1...999, size: Size = .big,
+         showLabel: Bool = true, downLabel: String? = nil, upLabel: String? = nil) {
+        self.label = label
+        self._value = Binding(get: { value.wrappedValue }, set: { if let v = $0 { value.wrappedValue = v } })
+        self.range = range
+        self.size = size
+        self.showLabel = showLabel
+        self.downLabel = downLabel
+        self.upLabel = upLabel
+        self.start = value.wrappedValue
+    }
+
+    init(label: String, optional value: Binding<Int?>, range: ClosedRange<Int>, start: Int) {
+        self.label = label
+        self._value = value
+        self.range = range
+        self.start = start
+        self.typeable = true
+        self.repeats = true
+    }
 
     private var button: CGFloat { size == .big ? 80 : 68 }
 
@@ -108,15 +143,52 @@ struct BigStepper: View {
                 Text(label).fhFont(.base, weight: .bold)
             }
             HStack(spacing: 8) {
-                stepButton("minus", downLabel ?? "\(label) decrease") { value = max(range.lowerBound, value - 1) }
-                Text("\(value)")
-                    .fhDisplay(size == .big ? .huge : .big)
-                    .monospacedDigit()
-                    .frame(minWidth: size == .big ? 96 : 56)
-                    .accessibilityLabel("\(label) \(value)")
-                stepButton("plus", upLabel ?? "\(label) increase") { value = min(range.upperBound, value + 1) }
+                stepButton("minus", downLabel ?? "\(label) decrease") {
+                    value = value.map { max(range.lowerBound, $0 - 1) } ?? start
+                }
+                number
+                stepButton("plus", upLabel ?? "\(label) increase") {
+                    value = value.map { min(range.upperBound, $0 + 1) } ?? start
+                }
             }
         }
+        .alert(label, isPresented: $typing) {
+            TextField("Number", text: $typed).keyboardType(.numberPad)
+            Button("Set") {
+                if let parsed = Self.parse(typed, in: range) { value = parsed }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Type a number from \(range.lowerBound) to \(range.upperBound).")
+        }
+    }
+
+    @ViewBuilder
+    private var number: some View {
+        let text = Text(value.map(String.init) ?? "—")
+            .fhDisplay(size == .big ? .huge : .big)
+            .monospacedDigit()
+            .foregroundStyle(FH.ink)
+            .frame(minWidth: size == .big ? 96 : 56, minHeight: button)
+        if typeable {
+            Button {
+                typed = value.map(String.init) ?? ""
+                typing = true
+            } label: {
+                text.underline(value != nil, color: FH.ink.opacity(0.3))
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("\(label): \(value.map(String.init) ?? "not set")")
+            .accessibilityHint("Opens a number pad to type it")
+        } else {
+            text.accessibilityLabel("\(label) \(value.map(String.init) ?? "not set")")
+        }
+    }
+
+    /// A typed number, or nil when it is not a whole number inside the range.
+    static func parse(_ text: String, in range: ClosedRange<Int>) -> Int? {
+        guard let n = Int(text.trimmingCharacters(in: .whitespaces)), range.contains(n) else { return nil }
+        return n
     }
 
     private func stepButton(_ icon: String, _ a11y: String, action: @escaping () -> Void) -> some View {
@@ -128,6 +200,7 @@ struct BigStepper: View {
                 .chrome(radius: size == .big ? 22 : 18)
         }
         .buttonStyle(PressableStyle())
+        .buttonRepeatBehavior(repeats ? .enabled : .disabled)
         .accessibilityLabel(a11y)
     }
 }
@@ -334,5 +407,74 @@ struct RideBadge: View {
         .padding(.vertical, 8)
         .metal(.brand)
         .accessibilityLabel("Needs a ride")
+    }
+}
+
+/// One label and look for every "share a PDF" control (BP, wounds, staff summary).
+struct PDFShareButton: View {
+    var url: URL
+
+    var body: some View {
+        ShareLink(item: url) {
+            Label("Share PDF for staff", systemImage: "square.and.arrow.up")
+                .fhFont(.base, weight: .bold)
+                .foregroundStyle(FH.ink)
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity, minHeight: FH.minTouch)
+                .chrome()
+        }
+        .buttonStyle(PressableStyle())
+    }
+}
+
+/// Shared form-sheet behaviour: Cancel asks before throwing away changes, swipe-down is
+/// blocked while there are changes, and an optional big Save sits in thumb reach at the bottom
+/// (the toolbar Save stays). Put it inside the sheet's NavigationStack.
+struct FormSheetGuard: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    var hasChanges: Bool
+    var saveTitle: String?
+    var canSave = true
+    var onSave: () -> Void = {}
+    var onDiscard: () -> Void = {}
+    @State private var confirmDiscard = false
+
+    func body(content: Content) -> some View {
+        content
+            .interactiveDismissDisabled(hasChanges)
+            .safeAreaInset(edge: .bottom) {
+                if let saveTitle {
+                    BigButton(title: saveTitle, icon: "checkmark", variant: .confirm, action: onSave)
+                        .disabled(!canSave)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(.bar)
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        if hasChanges { confirmDiscard = true } else { onDiscard(); dismiss() }
+                    }
+                }
+            }
+            .confirmationDialog("Discard your changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard changes", role: .destructive) { onDiscard(); dismiss() }
+                Button("Keep editing", role: .cancel) {}
+            }
+    }
+}
+
+extension View {
+    /// Cancel-with-confirm and swipe-down guard only.
+    func formSheetGuard(hasChanges: Bool, onDiscard: @escaping () -> Void = {}) -> some View {
+        modifier(FormSheetGuard(hasChanges: hasChanges, onDiscard: onDiscard))
+    }
+
+    /// The guard plus a big Save at the bottom; the trailing closure is the save action.
+    func formSheetGuard(hasChanges: Bool, saveTitle: String, canSave: Bool = true,
+                        onDiscard: @escaping () -> Void = {}, onSave: @escaping () -> Void) -> some View {
+        modifier(FormSheetGuard(hasChanges: hasChanges, saveTitle: saveTitle, canSave: canSave,
+                                onSave: onSave, onDiscard: onDiscard))
     }
 }

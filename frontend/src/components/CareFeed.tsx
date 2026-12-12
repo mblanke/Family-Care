@@ -51,10 +51,10 @@ function tabFromLink(link: string | null): string | null {
   return m ? m[1] : null;
 }
 
-export function CareFeed({ onNavigate }: { onNavigate?: (tab: string) => void }) {
+export function CareFeed({ onNavigate, exclude = [] }: { onNavigate?: (tab: string) => void; exclude?: NudgeKind[] }) {
   const { data, isLoading } = useCareFeed();
   const { map } = usePeopleMap();
-  const nudges = data?.nudges ?? [];
+  const nudges = (data?.nudges ?? []).filter((n) => !exclude.includes(n.kind));
 
   // Silent when there's nothing to surface and while first loading — the feed should
   // feel like calm by default, never an empty "you have 0 alerts" box.
@@ -73,10 +73,7 @@ export function CareFeed({ onNavigate }: { onNavigate?: (tab: string) => void })
       className="flex flex-col gap-3"
       aria-label="Needs attention"
     >
-      <div>
-        <p className="text-sm font-bold uppercase tracking-widest text-primary">Right now</p>
-        <h3 className="font-display text-big font-bold">Needs attention</h3>
-      </div>
+      <h3 className="font-display text-big font-bold">Needs attention</h3>
       {urgent.map((n) => (
         <NudgeCard key={n.key} nudge={n} person={n.person_id != null ? map.get(n.person_id) : undefined} onNavigate={onNavigate} />
       ))}

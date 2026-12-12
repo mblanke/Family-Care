@@ -1,6 +1,7 @@
 import { useState, useEffect, Fragment, lazy, Suspense } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, NotebookPen, Pill, RotateCcw } from "lucide-react";
+import { Plus, NotebookPen, Pill, RotateCcw, X } from "lucide-react";
+import { formatDate } from "../lib/format";
 import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { usePersonPicker } from "../lib/personPicker";
@@ -42,12 +43,20 @@ interface Change {
   medication_id: number | null;
 }
 
+const DISCLAIMER_KEY = "fh.meds.disclaimer";
+// Storage can be missing or throw (private mode, some test DOMs) — then the note just shows again.
+function readFlag(k: string): boolean {
+  try { return globalThis.localStorage?.getItem(k) === "1"; } catch { return false; }
+}
+function writeFlag(k: string) {
+  try { globalThis.localStorage?.setItem(k, "1"); } catch { /* not remembered */ }
+}
 const EMPTY_FORM = { name: "", dose: "", slot: "morning", purpose: "", prescriber: "", reason: "" };
 
 function HistoryItem({ entry }: { entry: Change }) {
   return (
     <li className="border-l-4 border-border pl-3 text-base">
-      <span className="font-semibold">{entry.recorded_at.slice(0, 10)}</span> — {entry.summary}
+      <span className="font-semibold">{formatDate(entry.recorded_at)}</span> — {entry.summary}
       {entry.reason ? <span className="italic text-muted-foreground"> ({entry.reason})</span> : ""}
     </li>
   );
@@ -61,6 +70,8 @@ export function Medications() {
   const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  // Said once, then remembered on this device.
+  const [disclaimerSeen, setDisclaimerSeen] = useState(() => readFlag(DISCLAIMER_KEY));
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: keys.medications(selected ?? -1),
@@ -157,9 +168,21 @@ export function Medications() {
     <div className="flex flex-col gap-6 p-6">
       <h2 className="font-display text-huge font-bold">Medications</h2>
       {picker}
-      <p className="text-base italic text-muted-foreground">
-        A personal record to share with your doctor or pharmacist — not medical advice.
-      </p>
+      {!disclaimerSeen && (
+        <div className="flex items-center gap-2">
+          <p className="flex-1 text-base italic text-muted-foreground">
+            A personal record to share with your doctor or pharmacist — not medical advice.
+          </p>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Got it, hide this note"
+            onClick={() => { writeFlag(DISCLAIMER_KEY); setDisclaimerSeen(true); }}
+          >
+            <X />
+          </Button>
+        </div>
+      )}
 
       {selected != null && <PillboxToday personId={selected} />}
 
@@ -167,17 +190,17 @@ export function Medications() {
         <Card className="flex max-w-xl flex-col gap-3 p-5">
           <h3 className="font-display text-big font-bold">Pack pickup</h3>
           <div className="flex flex-col gap-1">
-            <Label htmlFor="pickup-cadence">Cadence</Label>
+            <Label htmlFor="pickup-cadence">How often</Label>
             <Select
               value={pickupCadence}
               onValueChange={(v) => setPickupCadence(v as "weekly" | "biweekly" | "monthly")}
             >
-              <SelectTrigger id="pickup-cadence" aria-label="Pickup cadence">
+              <SelectTrigger id="pickup-cadence">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="weekly">Weekly</SelectItem>
-                <SelectItem value="biweekly">Biweekly</SelectItem>
+                <SelectItem value="biweekly">Every 2 weeks</SelectItem>
                 <SelectItem value="monthly">Monthly</SelectItem>
               </SelectContent>
             </Select>
@@ -218,7 +241,7 @@ export function Medications() {
                   {m.name} <span className="font-normal text-muted-foreground">· {m.dose}</span>
                   {m.prn ? <span className="text-muted-foreground"> (as needed)</span> : ""}
                 </p>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
                   {SLOTS.map(([key, label]) => {
                     const qty = m.times[key] ?? 0;
                     return isAdmin ? (
@@ -331,7 +354,7 @@ export function Medications() {
         <section className="flex flex-col gap-2">
           <h3 className="font-display text-big font-bold text-muted-foreground">Stopped</h3>
           {stoppedMeds.map((m) => (
-            <Card key={m.id} className="flex items-center gap-3 p-3 opacity-70">
+            <Card key={m.id} className="flex items-center gap-3 p-3 text-muted-foreground">
               <span className="flex-1 truncate text-base font-semibold">
                 {m.name} <span className="font-normal text-muted-foreground">· {m.dose}</span>
               </span>
@@ -356,23 +379,40 @@ export function Medications() {
         (adding ? (
           <Card className="flex max-w-xl flex-col gap-3 p-5">
             <h3 className="font-display text-big font-bold">Add a medication</h3>
-            <Input placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Name" />
-            <Input placeholder="Dose (e.g. 5 mg)" value={form.dose} onChange={(e) => setForm({ ...form, dose: e.target.value })} aria-label="Dose" />
-            <Select value={form.slot} onValueChange={(v) => setForm({ ...form, slot: v })}>
-              <SelectTrigger aria-label="Time of day">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SLOTS.map(([k, l]) => (
-                  <SelectItem key={k} value={k}>
-                    {l}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Input placeholder="For (optional)" value={form.purpose} onChange={(e) => setForm({ ...form, purpose: e.target.value })} aria-label="Purpose" />
-            <Input placeholder="Prescriber (optional)" value={form.prescriber} onChange={(e) => setForm({ ...form, prescriber: e.target.value })} aria-label="Prescriber" />
-            <Input placeholder="Reason for the record (optional)" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} aria-label="Reason" />
+            {([
+              ["name", "Name", ""],
+              ["dose", "Dose", "e.g. 5 mg"],
+            ] as const).map(([k, label, hint]) => (
+              <div key={k} className="flex flex-col gap-1">
+                <Label htmlFor={`med-${k}`}>{label}</Label>
+                <Input id={`med-${k}`} placeholder={hint} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+              </div>
+            ))}
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="med-slot">Time of day</Label>
+              <Select value={form.slot} onValueChange={(v) => setForm({ ...form, slot: v })}>
+                <SelectTrigger id="med-slot">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SLOTS.map(([k, l]) => (
+                    <SelectItem key={k} value={k}>
+                      {l}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {([
+              ["purpose", "What it's for (optional)"],
+              ["prescriber", "Prescriber (optional)"],
+              ["reason", "Reason for the record (optional)"],
+            ] as const).map(([k, label]) => (
+              <div key={k} className="flex flex-col gap-1">
+                <Label htmlFor={`med-${k}`}>{label}</Label>
+                <Input id={`med-${k}`} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
+              </div>
+            ))}
             <div className="flex gap-touch">
               <Button onClick={() => form.name && form.dose && addMed.mutate()} disabled={addMed.isPending}>
                 <Plus /> Save medication

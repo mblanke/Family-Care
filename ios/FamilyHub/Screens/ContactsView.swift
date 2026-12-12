@@ -8,6 +8,7 @@ struct ContactsView: View {
     @State private var showAdd = false
     @State private var editing: Contact?
     @State private var pendingDelete: Contact?
+    @State private var loadFailed = false
 
     private var emergency: [Contact] { contacts.filter(\.isEmergency) }
     private var regular: [Contact] { contacts.filter { !$0.isEmergency } }
@@ -15,8 +16,6 @@ struct ContactsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ScreenHeading(text: "Contacts")
-
                 if !emergency.isEmpty {
                     Card(title: "Emergency", icon: "exclamationmark.triangle.fill") {
                         ForEach(emergency) { contact in
@@ -33,7 +32,9 @@ struct ContactsView: View {
                         }
                     }
                 }
-                if contacts.isEmpty {
+                if contacts.isEmpty && loadFailed {
+                    LoadFailedCard { await load() }
+                } else if contacts.isEmpty {
                     Card { Text("No contacts yet.").fhFont(.big).foregroundStyle(FH.inkSoft) }
                 }
 
@@ -52,11 +53,11 @@ struct ContactsView: View {
         .sheet(item: $editing) { contact in
             ContactFormSheet(existing: contact, people: people.people) { await load() }
         }
-        .confirmationDialog("Remove this contact?", isPresented: Binding(
+        .confirmationDialog("Delete this contact?", isPresented: Binding(
             get: { pendingDelete != nil },
             set: { if !$0 { pendingDelete = nil } }
         ), titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
+            Button("Delete", role: .destructive) {
                 if let contact = pendingDelete { Task { await remove(contact) } }
             }
             Button("Keep it", role: .cancel) {}
@@ -108,10 +109,10 @@ struct ContactsView: View {
                     editing = contact
                 }
                 .accessibilityLabel("Edit \(contact.name)")
-                BigButton(title: "Remove", icon: "trash", variant: .secondary, fullWidth: false) {
+                BigButton(title: "Delete", icon: "trash", variant: .secondary, fullWidth: false) {
                     pendingDelete = contact
                 }
-                .accessibilityLabel("Remove \(contact.name)")
+                .accessibilityLabel("Delete \(contact.name)")
             }
         }
     }
@@ -120,18 +121,19 @@ struct ContactsView: View {
         await people.load()
         if let list: [Contact] = try? await APIClient.shared.get("/api/contacts") {
             contacts = list
+            loadFailed = false
         } else if contacts.isEmpty {
-            banners.error("Couldn't load the contacts. Please try again.")
+            loadFailed = true
         }
     }
 
     private func remove(_ contact: Contact) async {
         do {
             let _: OkOut = try await APIClient.shared.delete("/api/contacts/\(contact.id)")
-            banners.confirm("Contact removed")
+            banners.confirm("Contact deleted")
             await load()
         } catch {
-            banners.error("Couldn't remove the contact. Please try again.")
+            banners.error("Couldn't delete the contact. \(ErrorCopy.message(for: error))")
         }
     }
 }
@@ -151,11 +153,17 @@ struct ContactFormSheet: View {
     @State private var personId: Int?
     @State private var isEmergency = false
     @State private var errorText: String?
+    @State private var initial = ""
+
+    private var snapshot: String { "\(name)|\(role)|\(phone)|\(address)|\(notes)|\(String(describing: personId))|\(isEmergency)" }
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespaces).isEmpty && !phone.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Name", text: $name)
+                FieldLabel(title: "Name") { TextField("", text: $name).fhField() }
                 Picker("Who they are", selection: $role) {
                     ForEach(ContactRole.all, id: \.value) { option in
                         Text(option.value == "other" ? "Other" : option.label).tag(option.value)
@@ -167,9 +175,9 @@ struct ContactFormSheet: View {
                         Text(person.name).tag(Int?.some(person.id))
                     }
                 }
-                TextField("Phone", text: $phone).keyboardType(.phonePad)
-                TextField("Address (optional)", text: $address)
-                TextField("Notes (optional)", text: $notes)
+                FieldLabel(title: "Phone") { TextField("", text: $phone).keyboardType(.phonePad).fhField() }
+                FieldLabel(title: "Address", optional: true) { TextField("", text: $address).fhField() }
+                FieldLabel(title: "Notes", optional: true) { TextField("", text: $notes).fhField() }
                 Toggle("Show at the top as an emergency number", isOn: $isEmergency).tint(FH.brand)
                 if let errorText { InlineError(text: errorText) }
             }
@@ -179,16 +187,15 @@ struct ContactFormSheet: View {
             .navigationTitle(existing == nil ? "Add a contact" : "Edit contact")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { Task { await save() } }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty
-                                  || phone.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Save") { Task { await save() } }.disabled(!canSave)
                 }
             }
+            .formSheetGuard(hasChanges: snapshot != initial, saveTitle: "Save contact", canSave: canSave) {
+                Task { await save() }
+            }
             .onAppear {
+                defer { initial = snapshot }
                 guard let existing else { return }
                 name = existing.name
                 role = existing.role
@@ -217,7 +224,7 @@ struct ContactFormSheet: View {
             await onSaved()
             dismiss()
         } catch {
-            errorText = "Couldn't save the contact. Please try again."
+            errorText = "Couldn't save the contact. \(ErrorCopy.message(for: error))"
         }
     }
 }

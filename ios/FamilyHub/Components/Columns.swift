@@ -151,3 +151,42 @@ struct CardGrid<Content: View>: View {
         ColumnsLayout(wide: wide, spacing: spacing) { content }
     }
 }
+
+/// Chips that wrap onto the next line instead of scrolling sideways off a narrow screen.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    /// Origin of each item, wrapping when the next one would pass `width`.
+    static func positions(sizes: [CGSize], width: CGFloat, spacing: CGFloat) -> (points: [CGPoint], height: CGFloat) {
+        var points: [CGPoint] = []
+        var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0
+        for size in sizes {
+            if x > 0 && x + size.width > width {
+                x = 0
+                y += lineHeight + spacing
+                lineHeight = 0
+            }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+        return (points, sizes.isEmpty ? 0 : y + lineHeight)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+        let result = Self.positions(sizes: sizes, width: width, spacing: spacing)
+        let used = width.isFinite ? width : (sizes.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, sizes.count - 1)))
+        return CGSize(width: used, height: result.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)) }
+        let points = Self.positions(sizes: sizes, width: bounds.width, spacing: spacing).points
+        for (index, subview) in subviews.enumerated() {
+            subview.place(at: CGPoint(x: bounds.minX + points[index].x, y: bounds.minY + points[index].y),
+                          anchor: .topLeading, proposal: ProposedViewSize(sizes[index]))
+        }
+    }
+}

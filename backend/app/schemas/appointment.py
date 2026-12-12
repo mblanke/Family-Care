@@ -27,3 +27,6 @@ class OccurrenceOut(BaseModel):
     notes: str | None
     driver_user_id: int | None = None
     driver_name: str | None = None  # display name of whoever claimed the ride
+    recurrence: str = "none"        # none | monthly (the series this occurrence belongs to)
+    recur_day: int | None = None
+    series_start: datetime | None = None

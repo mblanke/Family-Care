@@ -178,6 +178,13 @@ struct Occurrence: Codable, Identifiable, Hashable {
     var forBoth: Bool
     var needsRide: Bool
     var notes: String?
+    /// "none" | "monthly". Optional so servers older than the field still decode.
+    var recurrence: String?
+    var recurDay: Int?
+    /// The series' first start (naive ISO), so editing a monthly series keeps its anchor.
+    var seriesStart: String?
+
+    var repeatsMonthly: Bool { recurrence == "monthly" }
 
     // Recurring appointments expand into several occurrences with the same
     // appointment_id, so identity needs the start too.
@@ -261,6 +268,17 @@ struct Med: Codable, Identifiable {
     var packPickup: String?
 }
 
+/// One day of the pillbox (GET/POST/DELETE /api/people/{id}/med-admin).
+struct MedDay: Codable {
+    struct Slot: Codable, Hashable {
+        var slot: String    // morning | noon | evening | bedtime
+        var due: Bool
+        var taken: Bool
+    }
+    var on: String
+    var slots: [Slot]
+}
+
 struct MedChange: Codable, Identifiable {
     var id: Int
     var changeType: String  // added | stopped | dose_changed | note
@@ -300,6 +318,7 @@ struct Reading: Codable, Identifiable {
     var takenAt: String
     var note: String?
     var status: ReadingStatus?
+    var recordedBy: Int?        // user id; absent on older servers
 }
 
 struct BpTarget: Codable {

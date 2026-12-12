@@ -10,6 +10,7 @@ import { notify } from "@/lib/toast";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { listenOnce, speak, speechRecognitionSupported } from "@/lib/voice";
 
 interface Intent {
@@ -22,6 +23,10 @@ interface Intent {
 
 type Phase = "idle" | "listening" | "thinking" | "confirm" | "done";
 
+/** Always-visible examples: they teach what the board understands. A tap only fills the
+ *  box (never submits) so a sample reading can't be logged by accident. */
+export const EXAMPLES = ["Log blood pressure 130 over 80", "Add milk to the grocery list", "What's on today?"];
+
 export function TalkToBoard() {
   const qc = useQueryClient();
   const { data: config } = useAppConfig();
@@ -29,6 +34,7 @@ export function TalkToBoard() {
   const [heard, setHeard] = useState("");
   const [intent, setIntent] = useState<Intent | null>(null);
   const [result, setResult] = useState("");
+  const [resultOk, setResultOk] = useState(true);
   const [typed, setTyped] = useState("");
   const canSpeak = speechRecognitionSupported();
 
@@ -50,6 +56,7 @@ export function TalkToBoard() {
       const it = await api.post<Intent>("/api/voice/interpret", { transcript });
       if (it.action === "unknown") {
         setResult(it.speak);
+        setResultOk(false);
         speak(it.speak);
         setPhase("done");
         return;
@@ -75,6 +82,7 @@ export function TalkToBoard() {
         params: it.params,
       });
       setResult(res.speak);
+      setResultOk(res.ok);
       speak(res.speak);
       if (res.ok) refreshEverything();
       setPhase("done");
@@ -88,6 +96,7 @@ export function TalkToBoard() {
 
   async function startListening() {
     setResult("");
+    setResultOk(true);
     setHeard("");
     setPhase("listening");
     try {
@@ -134,30 +143,47 @@ export function TalkToBoard() {
             </span>
           </button>
 
-          {!canSpeak && (
-            <p className="text-base text-muted-foreground">
-              Voice isn't available here — type what you'd say:
-            </p>
-          )}
-          {(!canSpeak || phase === "done") && (
+          <div className="flex flex-col gap-2">
+            <p className="text-base text-muted-foreground">Try saying something like:</p>
+            <div className="flex flex-wrap gap-2">
+              {EXAMPLES.map((ex) => (
+                <Button
+                  key={ex}
+                  variant="outline"
+                  size="sm"
+                  className="whitespace-normal text-left"
+                  disabled={phase === "listening" || phase === "thinking"}
+                  onClick={() => setTyped(ex)}
+                >
+                  &ldquo;{ex}&rdquo;
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          {(!canSpeak || phase === "done" || typed !== "") && (
             <form
-              className="flex gap-touch"
+              className="flex flex-col gap-1"
               onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { interpret(typed.trim()); setTyped(""); } }}
             >
+              <Label htmlFor="talk-typed" className="text-base font-bold">
+                {canSpeak ? "Or type it" : "Voice isn't available here — type what you'd say"}
+              </Label>
+              <div className="flex gap-touch">
               <Input
+                id="talk-typed"
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
-                placeholder="e.g. log my blood pressure 130 over 80"
-                aria-label="Type a command"
               />
               <Button type="submit" aria-label="Send command">
                 <Send className="h-5 w-5" />
               </Button>
+              </div>
             </form>
           )}
 
           {phase === "done" && result && (
-            <p className="text-big font-semibold text-confirm" role="status">{result}</p>
+            <p className={`text-big font-semibold ${resultOk ? "text-confirm" : "text-foreground"}`} role="status">{result}</p>
           )}
         </>
       )}

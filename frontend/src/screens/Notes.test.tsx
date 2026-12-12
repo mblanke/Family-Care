@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderWithClient as render, screen, waitFor } from "../test/utils";
+import { renderWithClient as render, screen, waitFor, fireEvent } from "../test/utils";
 import { Notes } from "./Notes";
 import { api } from "../api/client";
 import * as auth from "../lib/auth";
@@ -13,6 +13,8 @@ const NOTES = [
 ];
 
 beforeEach(() => {
+  sessionStorage.clear();
+  (api.delete as any) = vi.fn().mockResolvedValue({});
   (api.get as any) = vi.fn().mockImplementation((url: string) => {
     if (url === "/api/people") return Promise.resolve(PEOPLE);
     if (url === "/api/people/1/notes") return Promise.resolve(NOTES);
@@ -35,5 +37,15 @@ describe("Notes", () => {
     await waitFor(() => screen.getByText("Ate lunch"));
     expect(screen.getByRole("button", { name: "Delete note: Ate lunch" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Delete note: Refill Friday" })).toBeTruthy();
+  });
+
+  it("asks before deleting a note", async () => {
+    vi.spyOn(auth, "useAuth").mockReturnValue({ user: { id: 99, role: "admin" } } as any);
+    render(<Notes />);
+    await waitFor(() => screen.getByText("Ate lunch"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete note: Ate lunch" }));
+    expect(api.delete).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith("/api/notes/10"));
   });
 });

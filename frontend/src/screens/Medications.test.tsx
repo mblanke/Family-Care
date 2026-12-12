@@ -28,6 +28,12 @@ describe("Medications", () => {
     expect(screen.queryByRole("button", { name: /change dose/i })).toBeNull();
   });
 
+  it("lets the disclaimer be dismissed", async () => {
+    render(<Medications />);
+    await userEvent.click(await screen.findByRole("button", { name: /hide this note/i }));
+    expect(screen.queryByText(/not medical advice/i)).toBeNull();
+  });
+
   it("records a dose change through the dialog (never window.prompt)", async () => {
     vi.spyOn(auth, "useAuth").mockReturnValue({ user: { role: "admin" } } as any);
     const promptSpy = vi.spyOn(window, "prompt");

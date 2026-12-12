@@ -43,6 +43,7 @@ final class AppSession {
     func logout() async {
         await APIClient.shared.logout()
         Keychain.delete()
+        Drafts.clearAll()   // a shared iPad must not show the next person someone else's draft
         user = nil
     }
 

@@ -6,6 +6,7 @@ struct BirthdaysView: View {
     @State private var birthdays: [Birthday] = []
     @State private var showAdd = false
     @State private var pendingDelete: Birthday?
+    @State private var loadFailed = false
 
     private static let months = ["January", "February", "March", "April", "May", "June",
                                  "July", "August", "September", "October", "November", "December"]
@@ -13,10 +14,12 @@ struct BirthdaysView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ScreenHeading(text: "Birthdays")
+                if loadFailed && birthdays.isEmpty {
+                    LoadFailedCard { await load() }
+                }
 
                 Card {
-                    if birthdays.isEmpty {
+                    if birthdays.isEmpty && !loadFailed {
                         Text("No birthdays yet.").fhFont(.big).foregroundStyle(FH.inkSoft)
                     }
                     ForEach(birthdays) { birthday in
@@ -53,11 +56,11 @@ struct BirthdaysView: View {
         .sheet(isPresented: $showAdd) {
             BirthdayFormSheet { await load() }
         }
-        .confirmationDialog("Remove this birthday?", isPresented: Binding(
+        .confirmationDialog("Delete this birthday?", isPresented: Binding(
             get: { pendingDelete != nil },
             set: { if !$0 { pendingDelete = nil } }
         ), titleVisibility: .visible) {
-            Button("Remove", role: .destructive) {
+            Button("Delete", role: .destructive) {
                 if let birthday = pendingDelete { Task { await remove(birthday) } }
             }
             Button("Keep it", role: .cancel) {}
@@ -67,16 +70,19 @@ struct BirthdaysView: View {
     private func load() async {
         if let list: [Birthday] = try? await APIClient.shared.get("/api/birthdays") {
             birthdays = list
+            loadFailed = false
+        } else if birthdays.isEmpty {
+            loadFailed = true
         }
     }
 
     private func remove(_ birthday: Birthday) async {
         do {
             let _: OkOut = try await APIClient.shared.delete("/api/birthdays/\(birthday.id)")
-            banners.confirm("Birthday removed")
+            banners.confirm("Birthday deleted")
             await load()
         } catch {
-            banners.error("Couldn't remove the birthday. Please try again.")
+            banners.error("Couldn't delete the birthday. \(ErrorCopy.message(for: error))")
         }
     }
 }
@@ -92,22 +98,32 @@ struct BirthdayFormSheet: View {
     @State private var yearText = ""
     @State private var errorText: String?
 
+    private var yearOK: Bool { BirthdayRules.isValidYear(yearText) }
+    private var canSave: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && yearOK }
+
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Name", text: $name)
+                FieldLabel(title: "Name") { TextField("", text: $name).fhField() }
                 Picker("Month", selection: $month) {
                     ForEach(1...12, id: \.self) { m in
                         Text(DateFormatter().monthSymbols[m - 1]).tag(m)
                     }
                 }
                 Picker("Day", selection: $day) {
-                    ForEach(1...31, id: \.self) { d in
+                    ForEach(1...BirthdayRules.maxDay(month: month), id: \.self) { d in
                         Text("\(d)").tag(d)
                     }
                 }
-                TextField("Birth year (optional, shows \"turning N\")", text: $yearText)
-                    .keyboardType(.numberPad)
+                .onChange(of: month) { day = min(day, BirthdayRules.maxDay(month: month)) }
+                FieldLabel(title: "Birth year", optional: true) {
+                    TextField("", text: $yearText).keyboardType(.numberPad).fhField()
+                    if yearOK {
+                        Text("Lets the app say \"turning 80\".").fhFont(.small).foregroundStyle(FH.inkSoft)
+                    } else {
+                        InlineError(text: "Type a four-digit year, like 1946.")
+                    }
+                }
                 if let errorText { InlineError(text: errorText) }
             }
             .fhFont(.base)
@@ -116,11 +132,13 @@ struct BirthdayFormSheet: View {
             .navigationTitle("Add a birthday")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { Task { await save() } }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Save") { Task { await save() } }.disabled(!canSave)
                 }
+            }
+            .formSheetGuard(hasChanges: !(name + yearText).isEmpty || month != 1 || day != 1,
+                            saveTitle: "Save birthday", canSave: canSave) {
+                Task { await save() }
             }
         }
     }
@@ -139,7 +157,27 @@ struct BirthdayFormSheet: View {
             await onSaved()
             dismiss()
         } catch {
-            errorText = "Couldn't add the birthday. Please try again."
+            errorText = "Couldn't add the birthday. \(ErrorCopy.message(for: error))"
         }
+    }
+}
+
+/// Pure rules for the birthday form (unit-tested).
+enum BirthdayRules {
+    /// Days in the month; February allows the 29th since a birthday has no fixed year.
+    static func maxDay(month: Int) -> Int {
+        switch month {
+        case 2: return 29
+        case 4, 6, 9, 11: return 30
+        default: return 31
+        }
+    }
+
+    /// Blank (optional) or a plausible four-digit year no later than this year.
+    static func isValidYear(_ text: String, now: Date = Date()) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return true }
+        guard trimmed.count == 4, let year = Int(trimmed) else { return false }
+        return (1900...Calendar.current.component(.year, from: now)).contains(year)
     }
 }

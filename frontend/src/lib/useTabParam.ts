@@ -4,6 +4,16 @@
 // - other params (e.g. ?demo) are preserved
 import { useCallback, useEffect, useState } from "react";
 
+export const TAB_EVENT = "fh:tabchange";
+
+/** Leave any screen for Today (used by the per-screen error boundary). */
+export function goToToday() {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("tab");
+  window.history.pushState({}, "", url);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
 function readTab<T extends string>(validTabs: readonly T[], fallback: T): T {
   const t = new URLSearchParams(window.location.search).get("tab");
   return t && (validTabs as readonly string[]).includes(t) ? (t as T) : fallback;
@@ -20,6 +30,8 @@ export function useTabParam<T extends string>(validTabs: readonly T[], fallback:
           if (next === fallback) url.searchParams.delete("tab");
           else url.searchParams.set("tab", next);
           window.history.pushState({}, "", url);
+          // pushState fires no event; tell the header which section is showing.
+          window.dispatchEvent(new Event(TAB_EVENT));
         }
         return next;
       });

@@ -9,6 +9,8 @@ struct ScanReviewView: View {
     @Environment(BannerCenter.self) private var banners
     var person: Person
     var onAdded: () async -> Void
+    /// True while scanned lines wait for review, so the sheet can ask before closing.
+    @Binding var hasPending: Bool
 
     @State private var showCamera = false
     @State private var photoItem: PhotosPickerItem?
@@ -24,6 +26,12 @@ struct ScanReviewView: View {
         var dose: String
         var slot: String
         var prescriber: String
+        var prn = false
+
+        /// A line can be added only once it has a name and a dose.
+        var isComplete: Bool {
+            !name.trimmingCharacters(in: .whitespaces).isEmpty && !dose.trimmingCharacters(in: .whitespaces).isEmpty
+        }
     }
 
     var body: some View {
@@ -58,7 +66,7 @@ struct ScanReviewView: View {
                     .foregroundStyle(FH.inkSoft)
             }
             if scanFailed {
-                InlineError(text: "Couldn't read the label. You can still type it in with Add medication.")
+                InlineError(text: "Couldn't read the label. You can still type it in with Add a medication.")
             }
 
             if !candidates.isEmpty {
@@ -78,6 +86,7 @@ struct ScanReviewView: View {
             }
             .ignoresSafeArea()
         }
+        .onChange(of: candidates.count) { hasPending = !candidates.isEmpty }
         .onChange(of: photoItem) {
             guard let item = photoItem else { return }
             photoItem = nil
@@ -108,12 +117,19 @@ struct ScanReviewView: View {
                 .pickerStyle(.segmented)
                 .frame(minHeight: 48)
             }
+            Toggle("As needed (not on a schedule)", isOn: candidate.prn)
+                .fhFont(.base)
+                .tint(FH.brand)
             FieldLabel(title: "Prescriber", optional: true) {
                 TextField("", text: candidate.prescriber).fhField()
+            }
+            if !candidate.wrappedValue.isComplete {
+                Text("Fill in the name and the dose to add it.").fhFont(.small).foregroundStyle(FH.inkSoft)
             }
             BigButton(title: "Add this medication", icon: "plus") {
                 Task { await add(candidate.wrappedValue) }
             }
+            .disabled(!candidate.wrappedValue.isComplete)
         }
         .fhFont(.base)
     }
@@ -142,13 +158,13 @@ struct ScanReviewView: View {
         do {
             let body = MedIn(name: candidate.name, dose: candidate.dose, slot: candidate.slot,
                              prescriber: candidate.prescriber.isEmpty ? nil : candidate.prescriber,
-                             scanId: scanId, keepPhoto: keepPhoto)
+                             prn: candidate.prn, scanId: scanId, keepPhoto: keepPhoto)
             let _: Med = try await APIClient.shared.post("/api/people/\(person.id)/medications", body)
             banners.confirm("Added \(candidate.name)")
             candidates.removeAll { $0.id == candidate.id }
             await onAdded()
         } catch {
-            banners.error("Couldn't add the medication. Please try again.")
+            banners.error("Couldn't add the medication. \(ErrorCopy.message(for: error))")
         }
     }
 }

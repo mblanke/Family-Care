@@ -121,10 +121,22 @@ enum FHScale: String, CaseIterable, Comparable {
         }
     }
 
-    /// The size after this one in the Compact -> Standard -> Large cycle.
-    var next: FHScale {
-        let all = Self.allCases
-        return all[(all.firstIndex(of: self)! + 1) % all.count]
+    /// Sizes offered in the text-size menu. Parents get the accessible sizes only.
+    static func choices(for role: Role?) -> [FHScale] {
+        role == .parent ? [.normal, .large] : allCases
+    }
+
+    /// Extra growth past Large for the iOS accessibility text sizes (AX1-AX5), so text keeps
+    /// scaling instead of stopping at 1.4x. Applied on top of `fontFactor`.
+    static func accessibilityBoost(_ size: DynamicTypeSize) -> CGFloat {
+        switch size {
+        case .accessibility1: return 1.1
+        case .accessibility2: return 1.2
+        case .accessibility3: return 1.3
+        case .accessibility4: return 1.4
+        case .accessibility5: return 1.5
+        default: return 1
+        }
     }
 
     private var rank: Int { Self.allCases.firstIndex(of: self)! }
@@ -137,9 +149,10 @@ enum FHScale: String, CaseIterable, Comparable {
     /// xxLarge and up means at least Standard; the accessibility sizes (AX1+) mean Large.
     static func effective(stored: String?, role: Role?, dynamicType: DynamicTypeSize) -> FHScale {
         let chosen = stored.flatMap(FHScale.init(rawValue:)) ?? roleDefault(role)
+        let roleFloor: FHScale = role == .parent ? .normal : .compact
         let floor: FHScale = dynamicType.isAccessibilitySize ? .large
             : (dynamicType >= .xxLarge ? .normal : .compact)
-        return max(chosen, floor)
+        return max(chosen, floor, roleFloor)
     }
 }
 

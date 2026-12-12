@@ -7,7 +7,7 @@ import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { keys, useApiMutation } from "@/api/hooks";
 import { billSchema, type BillForm } from "@/lib/schemas";
-import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -56,7 +56,7 @@ function BillCard({
 }) {
   return (
     <Card className={cn("flex flex-col gap-2 p-4", bill.paid && "bg-confirm/5")}>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         {isAdmin && (
           <Checkbox
             checked={bill.paid}
@@ -64,7 +64,7 @@ function BillCard({
             aria-label={`Mark ${bill.name} paid`}
           />
         )}
-        <span className="flex-1 text-big font-bold">{bill.name}</span>
+        <span className="min-w-0 flex-1 break-words text-big font-bold">{bill.name}</span>
         {bill.paid && (
           <Badge className="border-confirm/40 bg-confirm/15 text-confirm">Paid</Badge>
         )}
@@ -127,7 +127,7 @@ export function Bills() {
   );
 
   const remove = useApiMutation((b: Bill) => api.delete(`/api/bills/${b.id}`), {
-    success: "Bill removed",
+    success: "Bill deleted",
     invalidate: [keys.bills],
     onDone: () => setToDelete(null),
   });
@@ -191,8 +191,9 @@ export function Bills() {
                 name="name"
                 render={({ field }) => (
                   <FormItem>
+                    <FormLabel>Bill name</FormLabel>
                     <FormControl>
-                      <Input placeholder="Bill name" aria-label="Bill name" {...field} />
+                      <Input  {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -203,8 +204,9 @@ export function Bills() {
                 name="holder"
                 render={({ field }) => (
                   <FormItem>
+                    <FormLabel>Holder (optional)</FormLabel>
                     <FormControl>
-                      <Input placeholder="Holder (optional)" aria-label="Holder" {...field} />
+                      <Input  {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -215,6 +217,7 @@ export function Bills() {
                 name="cadence"
                 render={({ field }) => (
                   <FormItem>
+                    <FormLabel>How often</FormLabel>
                     <Select
                       value={field.value}
                       onValueChange={(v) => {
@@ -223,7 +226,7 @@ export function Bills() {
                       }}
                     >
                       <FormControl>
-                        <SelectTrigger aria-label="Cadence">
+                        <SelectTrigger>
                           <SelectValue />
                         </SelectTrigger>
                       </FormControl>
@@ -241,9 +244,10 @@ export function Bills() {
                   name="month"
                   render={({ field }) => (
                     <FormItem>
+                      <FormLabel>Month</FormLabel>
                       <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
-                          <SelectTrigger aria-label="Month">
+                          <SelectTrigger>
                             <SelectValue placeholder="Select month" />
                           </SelectTrigger>
                         </FormControl>
@@ -265,11 +269,11 @@ export function Bills() {
                 name="due_day_start"
                 render={({ field }) => (
                   <FormItem>
+                    <FormLabel>Due from day (1–31)</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
-                        placeholder="Due day start (1–31)"
-                        aria-label="Due day start"
+                        inputMode="numeric"
                         min={1}
                         max={31}
                         {...field}
@@ -284,11 +288,11 @@ export function Bills() {
                 name="due_day_end"
                 render={({ field }) => (
                   <FormItem>
+                    <FormLabel>Due until day (optional)</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
-                        placeholder="Due day end (optional)"
-                        aria-label="Due day end"
+                        inputMode="numeric"
                         min={1}
                         max={31}
                         {...field}
@@ -308,9 +312,9 @@ export function Bills() {
 
       <ConfirmDialog
         open={!!toDelete}
-        title="Remove this bill?"
+        title="Delete this bill?"
         body={toDelete?.name}
-        confirmLabel="Remove"
+        confirmLabel="Delete"
         onConfirm={() => toDelete && remove.mutate(toDelete)}
         onCancel={() => setToDelete(null)}
       />

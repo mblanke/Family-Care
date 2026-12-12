@@ -11,16 +11,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState, ListSkeleton } from "@/components/QueryState";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 
 export function Notes() {
   const { user } = useAuth();
   const { selected, picker } = usePersonPicker();
   const { data: notes, isLoading, isError, refetch } = useNotes(selected);
   const [draft, setDraft] = useState("");
+  const [toDelete, setToDelete] = useState<Note | null>(null);
   const add = useApiMutation((body: string) => api.post(`/api/people/${selected}/notes`, { body }),
     { success: "Note added", invalidate: [keys.notes(selected ?? 0)], onDone: () => setDraft("") });
   const remove = useApiMutation((n: Note) => api.delete(`/api/notes/${n.id}`),
-    { success: "Note removed", invalidate: [keys.notes(selected ?? 0)] });
+    { success: "Note deleted", invalidate: [keys.notes(selected ?? 0)], onDone: () => setToDelete(null) });
   const canDelete = (n: Note) => user?.role === "admin" || user?.id === n.author_user_id;
 
   return (
@@ -46,7 +48,7 @@ export function Notes() {
             <div className="flex items-center justify-between gap-3 text-base text-muted-foreground">
               <span><span className="font-semibold">{n.author_name}</span> · {formatRelative(n.created_at)}</span>
               {canDelete(n) && (
-                <Button variant="ghost" size="sm" onClick={() => remove.mutate(n)} aria-label={`Delete note: ${n.body}`}>
+                <Button variant="ghost" size="sm" onClick={() => setToDelete(n)} aria-label={`Delete note: ${n.body}`}>
                   <Trash2 />
                 </Button>
               )}
@@ -54,6 +56,14 @@ export function Notes() {
           </Card>
         ))}
       </div>
+      <ConfirmDialog
+        open={!!toDelete}
+        title="Delete this note?"
+        body={toDelete?.body}
+        confirmLabel="Delete"
+        onConfirm={() => toDelete && remove.mutate(toDelete)}
+        onCancel={() => setToDelete(null)}
+      />
     </div>
   );
 }
