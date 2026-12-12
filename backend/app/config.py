@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://familyhub:familyhub@db:5432/familyhub"
     session_secret: str = "dev-insecure-secret-change-me"
     admin_username: str = "admin"
-    admin_password: str = "admin"
+    admin_password: str = ""  # required for the first seed; never a default
     mcp_token: str = "dev-mcp-token"
     llm_router_url: str = ""
     llm_router_token: str = ""
@@ -30,6 +30,24 @@ class Settings(BaseSettings):
     @property
     def push_enabled(self) -> bool:
         return bool(self.vapid_public_key and self.vapid_private_key)
+
+# Shipped placeholder values: a server running with one of these can be taken over.
+_KNOWN_SECRETS = {"", "dev-insecure-secret-change-me", "change-me-64-char-random-string",
+                  "admin", "change-me-strong"}
+
+
+def require_secure_secrets(s: Settings) -> None:
+    """Refuse to serve with a forgeable session secret (called at app startup)."""
+    if s.session_secret in _KNOWN_SECRETS or len(s.session_secret) < 32:
+        raise RuntimeError("SESSION_SECRET is unset, a shipped placeholder, or under 32 characters. "
+                           "Set a random value in .env (e.g. `openssl rand -hex 32`).")
+
+
+def require_admin_password(s: Settings) -> None:
+    """Refuse to create the admin account with a known password."""
+    if s.admin_password in _KNOWN_SECRETS:
+        raise RuntimeError("ADMIN_PASSWORD is unset or a shipped placeholder. Set a strong one in .env.")
+
 
 @lru_cache
 def get_settings() -> Settings:

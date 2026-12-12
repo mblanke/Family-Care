@@ -84,3 +84,13 @@ def test_seed_is_idempotent(db, monkeypatch):
     assert len(birthdays_svc.list_all(db)) == 13
     assert len(list(db.scalars(select(Bill)))) == 8
     assert len(list(db.scalars(select(MedPickup)))) == 2
+
+
+def test_seed_refuses_default_admin_password(db, monkeypatch):
+    import pytest
+    monkeypatch.setenv("ADMIN_PASSWORD", "")
+    from app.config import get_settings
+    get_settings.cache_clear()
+    with pytest.raises(RuntimeError):
+        seed.seed(db)
+    get_settings.cache_clear()

@@ -51,3 +51,12 @@ def test_export_labels_all_readings_when_days_is_zero(env):
     r = env.get(f"/api/people/{env.pid}/bp/export?days=0")
     assert r.status_code == 200
     assert "All readings" in r.text and "Last all days" not in r.text
+
+
+def test_export_escapes_stored_text(env):
+    env.post("/api/auth/login", json={"username": "admin", "password": "pw"})
+    env.post(f"/api/people/{env.pid}/bp", json={"systolic": 120, "diastolic": 70,
+             "note": "<script>alert(1)</script>"})
+    r = env.get(f"/api/people/{env.pid}/bp/export?days=0")
+    assert "<script>alert(1)</script>" not in r.text
+    assert "&lt;script&gt;" in r.text

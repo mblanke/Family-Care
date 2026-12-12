@@ -4,11 +4,13 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from app import scheduler
+from app.config import get_settings, require_secure_secrets
 from app.routers import auth, people, appointments, todos, grocery, birthdays, today, accounts, medications, bp, bp_export, contacts, med_scan, notes, bills, med_pickups, med_admin, care, push, voice, app_config, checkin, photos, weather, hospital, wounds, wound_export
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    require_secure_secrets(get_settings())
     # Start the in-process care-brain scheduler (no-op when push is unconfigured).
     scheduler.start()
     try:

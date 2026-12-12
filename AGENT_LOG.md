@@ -280,3 +280,20 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
 2. iOS screens other than Login not checked on a simulator against a server (local server recipe above).
 3. Known shortcuts (`// shortcut:` in code): wound drafts keep text not photos; iOS drafts in UserDefaults
    (plain text, cleared on sign-out); unticking "monthly" on an edit collapses the series to one date.
+
+## 2026-12-12 (later) — Mac (guapo) — branch `claude/ui-ux-fixes` — security audit
+
+**Done**
+- Unit-review security audit (31 units + second check + cross-unit + dependency reachability + chain step).
+  Report on the Mac only: `~/security-audit-skill/family-hub/run-1/FINAL-REPORT.md` (33 findings:
+  critical 2, high 1, medium 6, low 24; no dependency advisory reachable).
+- Fixed critical/high: API refuses to start with a placeholder/short `SESSION_SECRET`; seed refuses an
+  empty/placeholder `ADMIN_PASSWORD` (default "admin" removed); BP export HTML now escapes note, name,
+  doctor label (stored XSS). Regression tests added; DoD green (frontend 111, backend 268).
+
+**Before deploying (blocking)**
+- Check Atlas `.env`: `SESSION_SECRET` must be ≥32 random chars or the API will not start. If the admin
+  password on the live server was ever "admin" or the placeholder, change it; if SESSION_SECRET was a
+  placeholder, rotate it (signs everyone out).
+
+**Next**: medium findings in Kanzo family-hub#153. Backend has no Python lockfile, so its deps weren't checked.

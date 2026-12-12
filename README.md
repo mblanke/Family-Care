@@ -11,6 +11,9 @@ docker compose up -d --build
 docker compose exec api python -m app.seed   # creates admin + Dad/Mom (idempotent)
 ```
 
+The API will not start while `SESSION_SECRET` is a placeholder or shorter than 32 characters, and
+the seed will not create the admin with an empty or placeholder `ADMIN_PASSWORD`.
+
 App: `http://<atlas-tailscale-ip>:8080` · MCP: `http://<atlas-tailscale-ip>:8765`
 
 ## Accounts

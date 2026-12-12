@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.config import get_settings
+from app.config import get_settings, require_admin_password
 from app.db import SessionLocal
 from app.models.appointment import Appointment
 from app.models.birthday import Birthday
@@ -55,6 +55,7 @@ def seed(db: Session) -> None:
 
     # --- Admin user ---
     if db.scalar(select(User).where(User.username == s.admin_username)) is None:
+        require_admin_password(s)
         auth.create_user(db, username=s.admin_username, password=s.admin_password,
                          display_name="Admin", role="admin")
 
