@@ -340,7 +340,8 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
 - Fixed the audit's low findings on `claude/ui-ux-fixes`, committed, NOT pushed or deployed. Includes a
   migration (`f2a3b4c5d6e7`, users.session_version, tested up/down on Postgres 16).
   - Logout now revokes the session on every device for that account (old tokens count as version 0, so the
-    deploy signs nobody out). Login backs off per username after 5 misses (429); unknown users cost a bcrypt.
+    deploy signs nobody out). Login backs off per username + CF-Connecting-IP after 5 misses (429, under a
+    lock); unknown users cost a bcrypt; session cookie gets Secure when reached over https.
   - scan_id regex, birthday range/date checks (bad stored rows skipped), voice transcript <= 500, appointment
     window <= 400 days, length caps on input text, 20 GB wound-photo quota (507), 20 MB request-body cap.
   - MCP note bodies returned as `untrusted_body` with author role. Web: ?tab=__proto__ fix, logout drops push
@@ -350,4 +351,8 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
   person check was relaxed (exists/BP/slot checks stay).
 - Not fixed: push register/unregister owner check and deploy-workflow accept-new (primitives); Cloudflare rate
   rule on /api/auth/login (outside repo).
-- DoD passed; mcpserver and iOS tests pass. Next: push + deploy (runs the migration), then TestFlight 1.6.
+- Reviewed by code-reviewer and verifier; their should-fixes applied (per-IP backoff, lock, tz 500, Secure
+  cookie, iOS keeps the user on a 429, web input maxLength defaults, README limits). The https ts.net address
+  answers 200, so dropping the iOS http exception is safe.
+- DoD passed (290 backend, 112 web); mcpserver and iOS tests pass. Next: push + deploy (runs the migration),
+  then TestFlight 1.6.

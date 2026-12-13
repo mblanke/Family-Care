@@ -19,6 +19,8 @@ class RideClaimIn(BaseModel):
 @router.get("", response_model=list[OccurrenceOut])
 def list_appointments(start: datetime = Query(...), end: datetime = Query(...),
                       db: Session = Depends(get_db), _=Depends(current_user)):
+    if start.tzinfo is not None or end.tzinfo is not None:
+        start, end = start.replace(tzinfo=None), end.replace(tzinfo=None)  # clients send local wall time
     if end < start or (end - start).days > 400:
         raise HTTPException(422, "The date range must run forward and span at most 400 days.")
     return svc.list_between(db, start, end)

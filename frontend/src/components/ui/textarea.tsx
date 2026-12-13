@@ -13,6 +13,7 @@ const Textarea = React.forwardRef<
         className
       )}
       ref={ref}
+      maxLength={4000}  // matches the API's cap on long text; a caller's own maxLength wins
       {...props}
     />
   )

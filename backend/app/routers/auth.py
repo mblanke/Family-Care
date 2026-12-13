@@ -1,3 +1,4 @@
+import threading
 import time
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
@@ -11,15 +12,17 @@ from app.services import auth as auth_service
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
-# Failed logins per username: (count, time of last failure). Keyed by name, not IP, because
-# behind the Cloudflare tunnel every request comes from the same proxy address.
+# Failed logins per (username, client IP): (count, time of last failure). The client IP is
+# Cloudflare's CF-Connecting-IP (the tunnel hides the real peer), so a stranger guessing "dad"
+# slows only their own address, never the family's. Tailnet requests fall back to the peer IP.
 # shortcut: in-process and reset on restart; fine for one uvicorn worker, move to the DB if that changes.
-_FAILS: dict[str, tuple[int, float]] = {}
+_FAILS: dict[tuple[str, str], tuple[int, float]] = {}
+_LOCK = threading.Lock()   # check, bcrypt and record as one step, so a parallel burst can't skip the wait
 _FREE_TRIES = 5
 _MAX_TRACKED = 5000   # anonymous callers choose the names; keep the table bounded
 
 
-def _record_fail(name: str) -> None:
+def _record_fail(name: tuple[str, str]) -> None:
     now = time.time()
     _FAILS[name] = (_FAILS.get(name, (0, 0.0))[0] + 1, now)
     if len(_FAILS) > _MAX_TRACKED:
@@ -28,7 +31,7 @@ def _record_fail(name: str) -> None:
             del _FAILS[stale]
 
 
-def _wait_left(name: str) -> int:
+def _wait_left(name: tuple[str, str]) -> int:
     n, last = _FAILS.get(name, (0, 0.0))
     if n < _FREE_TRIES:
         return 0
@@ -36,19 +39,23 @@ def _wait_left(name: str) -> int:
 
 
 @router.post("/login")
-def login(body: LoginIn, response: Response, db: Session = Depends(get_db)):
-    name = body.username.strip().lower()
-    wait = _wait_left(name)
-    if wait:
-        raise HTTPException(status_code=429, detail=f"Too many tries. Wait {wait} seconds and try again.",
-                            headers={"Retry-After": str(wait)})
-    user = auth_service.authenticate(db, body.username, body.password)
-    if user is None:
-        _record_fail(name)
-        raise HTTPException(status_code=401, detail="Invalid username or password")
-    _FAILS.pop(name, None)
+def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    ip = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "")
+    name = (body.username.strip().lower(), ip)
+    with _LOCK:
+        wait = _wait_left(name)
+        if wait:
+            raise HTTPException(status_code=429, detail=f"Too many tries. Wait {wait} seconds and try again.",
+                                headers={"Retry-After": str(wait)})
+        user = auth_service.authenticate(db, body.username, body.password)
+        if user is None:
+            _record_fail(name)
+            raise HTTPException(status_code=401, detail="Invalid username or password")
+        _FAILS.pop(name, None)
+    # Secure whenever the browser reached us over https (the tunnel and tailscale serve say so).
+    https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
     response.set_cookie(SESSION_COOKIE, sign_session(user.id, user.session_version),
-                        max_age=SESSION_MAX_AGE, httponly=True, samesite="lax")
+                        max_age=SESSION_MAX_AGE, httponly=True, samesite="lax", secure=https)
     return {"user": UserOut.model_validate(user)}
 
 @router.post("/logout")

@@ -12,6 +12,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
           className
         )}
         ref={ref}
+        maxLength={200}  // matches the API's cap on short text; a caller's own maxLength wins
         {...props}
       />
     )

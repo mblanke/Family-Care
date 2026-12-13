@@ -116,6 +116,8 @@ final class APIClient: @unchecked Sendable {
             do {
                 try await login(username: creds.username, password: creds.password)
             } catch {
+                // A 429 means sign-in is briefly throttled, not that the credentials are bad: keep the user.
+                if case .http(429, _)? = error as? APIError { throw error }
                 await MainActor.run { self.onAuthExpired?() }
                 throw error
             }
@@ -176,6 +178,8 @@ final class APIClient: @unchecked Sendable {
             do {
                 try await login(username: creds.username, password: creds.password)
             } catch {
+                // A 429 means sign-in is briefly throttled, not that the credentials are bad: keep the user.
+                if case .http(429, _)? = error as? APIError { throw error }
                 await MainActor.run { self.onAuthExpired?() }
                 throw error
             }

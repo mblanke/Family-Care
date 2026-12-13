@@ -21,6 +21,15 @@ App: `http://<atlas-tailscale-ip>:8080` · MCP: `http://<atlas-tailscale-ip>:876
 The admin is bootstrapped from `ADMIN_USERNAME`/`ADMIN_PASSWORD` in `.env`. Create family and
 parent accounts from the admin UI (added in v1 core). Roles: `admin` / `family` / `parent`.
 
+Sign-in and limits:
+- **Sign out** ends that account's sessions on every device. The iOS app signs itself back in with its
+  saved password; a web browser on the same account goes back to the login screen.
+- **Wrong passwords**: after 5 misses for one username from one address, that address waits (1 s, doubling,
+  up to 5 min) before it can try again. Other addresses are unaffected. A Cloudflare rate-limit rule on
+  `/api/auth/login` is still worth adding at the edge.
+- **iOS app** accepts only an `https://` server address (default `https://atlas.tail8d54ec.ts.net`).
+- **Uploads**: request bodies over 20 MB are refused, and wound photos stop at 20 GB in total (HTTP 507).
+
 ## Deploy (automatic, from GitHub)
 
 Code flows **here → GitHub → atlas**. Atlas checks GitHub every 5 minutes and, when `main` has a new

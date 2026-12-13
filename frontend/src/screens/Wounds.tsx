@@ -467,7 +467,7 @@ export function Wounds() {
         <section className="glass rounded-card p-5 flex flex-col gap-4">
           <h3 className="text-big font-bold">New wound</h3>
           <label className={label}>Where is it?
-            <input className={input} value={nw.site} placeholder="e.g. sole of foot, under big toe"
+            <input className={input} maxLength={200} value={nw.site} placeholder="e.g. sole of foot, under big toe"
                    onChange={e => setNw({ ...nw, site: e.target.value })} />
           </label>
           <div className="flex flex-wrap gap-4">

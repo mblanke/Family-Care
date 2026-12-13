@@ -96,8 +96,29 @@ def test_backoff_table_stays_bounded(c, monkeypatch):
     monkeypatch.setattr(auth_router, "_MAX_TRACKED", 3)
     for i in range(5):
         c.post("/api/auth/login", json={"username": f"ghost{i}", "password": "x"})
-    assert len(auth_router._FAILS) == 3 and "ghost4" in auth_router._FAILS
+    assert len(auth_router._FAILS) == 3 and ("ghost4", "testclient") in auth_router._FAILS
 
 
 def test_login_fields_are_capped(c):
     assert c.post("/api/auth/login", json={"username": "a" * 101, "password": "x"}).status_code == 422
+
+
+def test_backoff_is_per_client_ip(c):
+    for _ in range(6):
+        c.post("/api/auth/login", json={"username": "admin", "password": "x"},
+               headers={"CF-Connecting-IP": "203.0.113.9"})
+    r = c.post("/api/auth/login", json={"username": "admin", "password": "pw"},
+               headers={"CF-Connecting-IP": "198.51.100.1"})
+    assert r.status_code == 200   # the family's own address is not locked out by a stranger
+
+
+def test_cookie_secure_over_https(c):
+    r = c.post("/api/auth/login", json={"username": "admin", "password": "pw"},
+               headers={"X-Forwarded-Proto": "https"})
+    assert "secure" in r.headers["set-cookie"].lower()
+
+
+def test_mixed_timezone_window_is_not_a_500(c):
+    _login(c)
+    r = c.get("/api/appointments", params={"start": "2026-01-01T00:00:00Z", "end": "2026-02-01T00:00:00"})
+    assert r.status_code == 200

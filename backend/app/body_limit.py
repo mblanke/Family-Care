@@ -27,6 +27,7 @@ class BodyLimit:
             if msg["type"] == "http.request":
                 seen += len(msg.get("body", b""))
                 if seen > self.max_bytes:   # chunked upload with no Content-Length
+                    # FastAPI's body parser may turn this into a 400 first; still stopped, just not a 413.
                     raise _TooLarge
             return msg
 
