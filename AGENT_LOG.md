@@ -329,3 +329,8 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
   `/opt/stacks/family-hub/backup-pre-medium-20261212-231038.sql` (24 tables, complete). api/mcp/db up, healthz 200,
   public 200, mcp started with the token guard and returns 401 without a token.
 - Next: TestFlight 1.5 for the iOS re-login fix.
+
+## 2026-12-12 (TestFlight 1.5) — Mac (guapo)
+
+- iOS 1.5 build 202612122315 uploaded to TestFlight. Carries the re-login host binding (audit X-94c784548e);
+  users already signed in will be asked to sign in once after updating. Expires ~2027-03-12.
