@@ -58,7 +58,8 @@ All data is in the Postgres `pgdata` named volume.
 **Nightly backup (Atlas).** `family-hub-backup.timer` runs `scripts/atlas-backup/backup-db.sh` at about
 03:45. It writes a verified custom-format dump to the NAS at `/mnt/media/Backups/family-hub/` and keeps 14
 days. It refuses to run if the NAS isn't mounted. Check it with
-`journalctl -u family-hub-backup -n 5` (each good run logs `ok ... tables=24 users=N`).
+`journalctl -u family-hub-backup -n 5` (each good run logs `ok ... tables=24 users=N`). A failed run
+pages the ntfy `nsm-alerts` topic through Atlas's shared `ntfy-failure@` unit, with the last log lines.
 Install or reinstall after a deploy (the script itself arrives with the code):
 ```bash
 cd /opt/stacks/family-hub/scripts/atlas-backup

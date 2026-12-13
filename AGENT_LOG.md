@@ -454,3 +454,12 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   `accept-new` (primitives); uploads parsed before auth; no wound-entry rate limit; backup failure alert +
   encrypted dumps (Kanzo #160); web click-through and on-device iOS check not done by me.
 - Kanzo in review for the owner: #152, #153, #156. Tree clean; nothing in progress.
+
+## 2026-12-13 (backup alert) — Mac (guapo)
+
+- `family-hub-backup.service` now has `OnFailure=ntfy-failure@%n.service` (Atlas's shared alert unit →
+  ntfy topic `nsm-alerts`, with the last 12 log lines). Installed on Atlas.
+- Tested with a temporary override that forced one failure: the alert reached ntfy ("Atlas:
+  family-hub-backup.service failed"). Override removed, unit reset; a real run right after was ok
+  (`familyhub-20261213-122320.dump`, 24 tables, 6 users). One labelled TEST alert was sent to nsm-alerts.
+- Kanzo #160: alert half done; encrypting the dumps remains.

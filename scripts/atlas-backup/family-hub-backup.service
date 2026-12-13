@@ -2,6 +2,8 @@
 Description=Family Hub database backup
 After=docker.service
 Requires=docker.service
+# Page the ntfy alert spine (Atlas's shared ntfy-failure@ unit) with the last log lines if a run fails.
+OnFailure=ntfy-failure@%n.service
 
 [Service]
 Type=oneshot
