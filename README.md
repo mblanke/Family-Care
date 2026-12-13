@@ -79,10 +79,13 @@ GNUPGHOME=~/.config/family-hub-backup/gnupg gpg --decrypt /mnt/media/Backups/fam
 docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner /tmp/r.dump'
 ```
 
-**One-off dump** before a risky change:
+**One-off dump** before a risky change (on Atlas, encrypted with the same backup key, never plaintext):
 ```bash
-docker compose exec db pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > backup-$(date +%F).sql
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+  | gpg --batch --trust-model always --recipient-file ~/.config/family-hub-backup/backup-key.pub.asc \
+      --encrypt -o backup-pre-$(date +%Y%m%d-%H%M%S).sql.gpg
 ```
+Read it back with `GNUPGHOME=~/.config/family-hub-backup/gnupg gpg --decrypt backup-pre-....sql.gpg`.
 
 ## Install on each iPad (verify manually)
 

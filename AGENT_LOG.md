@@ -495,3 +495,11 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   `accept-new`; uploads parsed before auth; no wound-entry rate limit; plaintext `backup-pre-low-*.sql` on
   Atlas's local disk; web click-through and on-device iOS check not done by me.
 - Kanzo in review for the owner: #152, #153, #156, #160. Tree clean; nothing in progress.
+
+## 2026-12-13 (encrypt local dump) — Mac (guapo)
+
+- On Atlas, `backup-pre-low-20261213-090143.sql` is now `.sql.gpg` (same backup key, mode 600, original date
+  kept); decrypt matched byte-for-byte, then the plaintext was removed. No plaintext dumps left in the stack
+  folder or on the NAS.
+- Deploy step change: take the pre-deploy dump with the encrypted one-off command in README "Data & backup"
+  (`pg_dump | gpg --recipient-file ... -o backup-pre-<ts>.sql.gpg`), not `> backup-pre-<ts>.sql`.
