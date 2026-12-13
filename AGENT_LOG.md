@@ -390,3 +390,11 @@ Open / next (none started):
 - Partial: uploads parsed before auth (20 MB cap); no wound-entry rate limit (20 GB quota).
 - Backend has no Python lockfile, so its dependencies were never advisory-checked.
 - Web app not clicked through after the last deploys; iOS builds not installed on a device by me.
+
+## 2026-12-13 (lockfile) — Mac (guapo)
+
+- Added `backend/requirements.lock` (91 packages, hashed, Linux x86_64 / py3.13), pinned to exactly what the
+  live api container ran. Both Dockerfiles now `pip install --require-hashes -r requirements.lock` instead of
+  resolving `pyproject.toml` at build time. Verified: amd64 image freeze == Atlas freeze; DoD and mcpserver
+  tests pass in a venv built from the lock. Not deployed (no version change; next deploy rebuilds the same set).
+- Next: the backend deps can now be advisory-checked (OSV), which was the audit's open gap.

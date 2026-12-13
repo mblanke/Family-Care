@@ -150,6 +150,12 @@ run. The MCP server never manages accounts or roles and never computes or sugges
 > The service listens on `TAILSCALE_BIND` (docker-compose.yml) so it is never publicly reachable.
 > An unauthenticated or incorrectly-tokened request is rejected with 401.
 
+## Python dependencies
+
+The api and mcp images install `backend/requirements.lock`: exact versions with hashes, first pinned
+to what Atlas ran on 2026-12-13. Changing `backend/pyproject.toml` does nothing until the lock is
+regenerated; the command is in the lockfile's header.
+
 ## Migrations
 
 Schema changes ship as Alembic migrations and run automatically on `api` container start

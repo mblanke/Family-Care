@@ -9,8 +9,9 @@ RUN npm run build            # emits /fe/dist
 # --- api ---
 FROM python:3.13-slim AS api
 WORKDIR /app
-COPY backend/pyproject.toml ./
-RUN pip install --no-cache-dir .
+# Exact, hash-checked versions (see the file's header to upgrade); the app runs from /app, not as a package.
+COPY backend/requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 COPY backend/ ./
 COPY --from=frontend /fe/dist ./static
 EXPOSE 8000
