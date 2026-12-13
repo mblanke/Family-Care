@@ -521,3 +521,14 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   subscription's same p256dh/auth keys (the same browser, e.g. a shared iPad after a user switch).
 - Tests: service + API tests for both; DoD passed (293 backend tests), MCP tests 22 passed.
 - Next: push to main and deploy when the owner asks. No migration.
+
+## 2026-12-13 (deploy: push owner check) — Mac (guapo)
+
+- Pushed 074297c to main (GitHub + Gitea) and deployed to Atlas. Encrypted pre-deploy dump:
+  `backup-pre-pushowner-20261213-180902.sql.gpg` (decrypts; 24 tables of data).
+- Checks: healthz 200 (local + public), alembic f2a3b4c5d6e7 (head, no migration), api/mcp restarted,
+  db healthy, MCP 401 without token, unauthenticated `/api/push/unsubscribe` 401, new code in the container,
+  no errors in api logs.
+- Open items now: Cloudflare login rate rule (owner); deploy-workflow ssh `accept-new`; uploads parsed
+  before auth; no wound-entry rate limit; owner to save the backup private key; web click-through and
+  on-device iOS check not done by me.
