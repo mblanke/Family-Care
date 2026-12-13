@@ -364,3 +364,8 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
   applied (6 users, session_version 0, nobody signed out). healthz 200 (public + ts.net), bad login 401,
   20 MB cap returns 413 on the API, mcp 401 without token.
 - Next: TestFlight 1.6 for the iOS changes (https-only, cookie clear, 429 handling).
+
+## 2026-12-13 (TestFlight 1.6) — Mac (guapo)
+
+- iOS 1.6 build 202612130904 uploaded to TestFlight: https-only server address, sign-out clears the cookie
+  locally, a 429 on silent re-login keeps the user signed in. Expires ~2027-03-13.
