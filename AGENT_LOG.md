@@ -312,3 +312,13 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
 
 - iOS 1.4 build 202612121739 uploaded to TestFlight (`bash ios/scripts/testflight.sh`; the script isn't +x here).
   Carries the UI/UX fixes. Expires ~2027-03-12.
+
+## 2026-12-12 (medium findings) — Mac (guapo)
+
+- Fixed the 6 medium audit findings (family-hub#153), committed on `claude/ui-ux-fixes`, NOT pushed or deployed:
+  monthly appts on the 29th-31st clamp (was a 500 for everyone), recurrence limited to none|monthly; push skips
+  deactivated users; voice /execute re-checks person access + BP/slot values; mcp refuses to start without a
+  32+ char non-placeholder MCP_TOKEN (Atlas has a 64-char one); iOS re-login only to the server that accepted the
+  password (existing installs sign in once after updating).
+- DoD passed; mcpserver tests (not in DoD) pass with `PYTHONPATH=backend:.`; iOS tests pass.
+- Next: push + deploy backend/mcp; the iOS fix needs a TestFlight 1.5.

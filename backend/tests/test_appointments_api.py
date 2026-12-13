@@ -67,3 +67,10 @@ def test_occurrences_carry_series_recurrence(env):
     assert by_title["Dentist"]["recurrence"] == "none"
     r = env.get("/api/appointments", params={"start": "2026-09-01T00:00:00", "end": "2026-09-30T00:00:00"})
     assert r.json()[0]["series_start"].startswith("2026-07-05")
+
+
+def test_rejects_unknown_recurrence(env):
+    _login(env, "admin")
+    r = env.post("/api/appointments", json={"title": "X", "start": "2026-07-05T10:00:00",
+                 "recurrence": "weekly"})
+    assert r.status_code == 422

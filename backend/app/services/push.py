@@ -79,9 +79,11 @@ def unregister(db: Session, *, endpoint: str) -> bool:
 
 
 def subscriptions_for(db: Session, *, roles: tuple[str, ...] | None = None) -> list[PushSubscription]:
-    stmt = select(PushSubscription)
+    # Deactivated accounts keep their rows (reactivation) but must not get household alerts.
+    stmt = (select(PushSubscription).join(User, User.id == PushSubscription.user_id)
+            .where(User.is_active.is_(True)))
     if roles is not None:
-        stmt = stmt.join(User, User.id == PushSubscription.user_id).where(User.role.in_(roles))
+        stmt = stmt.where(User.role.in_(roles))
     return list(db.scalars(stmt))
 
 

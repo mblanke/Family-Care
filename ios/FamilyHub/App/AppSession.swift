@@ -32,9 +32,15 @@ final class AppSession {
     }
 
     func login(server: String, username: String, password: String) async throws {
+        let previous = APIClient.shared.serverURL
         APIClient.shared.serverURL = server
-        try await APIClient.shared.login(username: username, password: password)
-        Keychain.saveCredentials(username: username, password: password)
+        do {
+            try await APIClient.shared.login(username: username, password: password)
+        } catch {
+            APIClient.shared.serverURL = previous   // keep a failed address from becoming the re-login target
+            throw error
+        }
+        Keychain.saveCredentials(username: username, password: password, server: server)
         let me: MeOut = try await APIClient.shared.get("/api/auth/me")
         user = me.user
         appDisplayName = me.appDisplayName

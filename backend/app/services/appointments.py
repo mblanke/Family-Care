@@ -1,3 +1,4 @@
+import calendar
 from dataclasses import dataclass
 from datetime import datetime
 from sqlalchemy import select
@@ -54,7 +55,8 @@ def _add_months(d: datetime, months: int) -> datetime:
     m = d.month - 1 + months
     year = d.year + m // 12
     month = m % 12 + 1
-    return d.replace(year=year, month=month)
+    # Clamp: a series on the 31st lands on the 30th/28th in shorter months.
+    return d.replace(year=year, month=month, day=min(d.day, calendar.monthrange(year, month)[1]))
 
 def expand_occurrences(a: Appointment, window_start: datetime, window_end: datetime) -> list[Occurrence]:
     def occ(start: datetime) -> Occurrence:
@@ -65,13 +67,14 @@ def expand_occurrences(a: Appointment, window_start: datetime, window_end: datet
     if a.recurrence == "none":
         return [occ(a.start)] if window_start <= a.start <= window_end else []
     out: list[Occurrence] = []
-    cur = a.start
-    # fast-forward to window
+    # Count months from the series start so a clamped Feb 28 doesn't drag later months to the 28th.
+    n = max(0, (window_start.year - a.start.year) * 12 + window_start.month - a.start.month - 1)
+    cur = _add_months(a.start, n)
     while cur < window_start:
-        cur = _add_months(cur, 1)
+        n += 1; cur = _add_months(a.start, n)
     while cur <= window_end:
         out.append(occ(cur))
-        cur = _add_months(cur, 1)
+        n += 1; cur = _add_months(a.start, n)
     return out
 
 def list_between(db: Session, start: datetime, end: datetime, *, include_canceled=False) -> list[Occurrence]:

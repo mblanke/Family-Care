@@ -9,15 +9,17 @@ enum Keychain {
     struct Credentials {
         var username: String
         var password: String
+        var server: String?   // the server these were accepted by; re-login goes only there
     }
 
-    static func saveCredentials(username: String, password: String) {
+    static func saveCredentials(username: String, password: String, server: String) {
         delete()
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: username,
             kSecValueData as String: Data(password.utf8),
+            kSecAttrLabel as String: server,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
         ]
         SecItemAdd(query as CFDictionary, nil)
@@ -37,7 +39,8 @@ enum Keychain {
               let username = dict[kSecAttrAccount as String] as? String,
               let data = dict[kSecValueData as String] as? Data,
               let password = String(data: data, encoding: .utf8) else { return nil }
-        return Credentials(username: username, password: password)
+        return Credentials(username: username, password: password,
+                           server: dict[kSecAttrLabel as String] as? String)
     }
 
     static func delete() {

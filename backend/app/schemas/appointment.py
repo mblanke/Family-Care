@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel
 
 
@@ -11,7 +12,7 @@ class AppointmentIn(BaseModel):
     for_both: bool = False
     needs_ride: bool = False
     notes: str | None = None
-    recurrence: str = "none"        # none | monthly
+    recurrence: Literal["none", "monthly"] = "none"
     recur_day: int | None = None
 
 

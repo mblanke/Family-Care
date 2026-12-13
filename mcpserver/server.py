@@ -6,10 +6,8 @@ Auth (fastmcp 3.4.2):
   fastmcp.server.auth).  The run() call does NOT accept an `auth` argument —
   auth must be set at construction time.
 
-  When MCP_TOKEN is set the server requires a matching Bearer token on every
-  request.  When MCP_TOKEN is unset (local stdio dev) the server runs
-  unauthenticated.  In production the container always sets MCP_TOKEN from
-  .env and the service is Tailscale-bound, so it is never publicly reachable.
+  The server always serves HTTP, so it refuses to start unless MCP_TOKEN is a
+  real secret (32+ characters, not a shipped placeholder).
 """
 
 import os
@@ -33,6 +31,14 @@ class StaticTokenVerifier(TokenVerifier):
 
 
 _TOKEN = os.environ.get("MCP_TOKEN", "")
+_PLACEHOLDERS = {"change-me-mcp-token", "dev-mcp-token"}
+
+
+def require_token(token: str) -> None:
+    if len(token) < 32 or token in _PLACEHOLDERS:
+        raise RuntimeError("MCP_TOKEN must be set to a random secret of 32+ characters "
+                           "(e.g. `openssl rand -hex 32`); refusing to serve admin tools without it.")
+
 
 mcp = FastMCP(
     name="family-hub",
@@ -43,4 +49,5 @@ mcp = FastMCP(
 from mcpserver import tools_read, tools_write, tools_destructive  # noqa: F401,E402
 
 if __name__ == "__main__":
+    require_token(_TOKEN)
     mcp.run(transport="http", host="0.0.0.0", port=8765)

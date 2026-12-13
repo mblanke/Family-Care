@@ -84,3 +84,12 @@ def test_send_counts_failure_without_pruning_on_500(db):
     assert ok is False
     assert db.query(PushSubscription).count() == 1  # kept
     assert db.query(PushSubscription).first().failure_count == 1
+
+
+def test_deactivated_user_gets_no_push(db):
+    u = _user(db)
+    _sub(db, u.id)
+    assert len(push.subscriptions_for(db, roles=("parent",))) == 1
+    u.is_active = False; db.commit()
+    assert push.subscriptions_for(db, roles=("parent",)) == []
+    assert push.subscriptions_for(db) == []

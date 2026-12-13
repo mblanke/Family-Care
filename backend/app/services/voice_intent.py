@@ -19,6 +19,7 @@ from typing import Protocol
 import httpx
 
 from app.config import get_settings
+from app.models.medication import MED_SLOTS
 from app.services import med_scan  # reuse normalize_slot + the JSON-isolation helper
 
 VOICE_ACTIONS = (
@@ -223,8 +224,20 @@ def execute_intent(db, intent: Intent, *, user, today: date) -> dict:
     """Perform a confirmed intent against the existing services. Returns {ok, speak}."""
     from app.services import bp, todos, grocery, notes as notes_svc, med_admin, people
 
+    from app.deps import check_person_access
     a = intent.action
     p = intent.params
+
+    # The body comes straight from the client: re-check what /interpret would have enforced.
+    if a in ("log_bp", "mark_meds_taken", "add_note"):
+        pid = p.get("person_id")
+        if not isinstance(pid, int) or people.get_person(db, pid) is None:
+            return {"ok": False, "speak": "I couldn't tell who that's for."}
+        check_person_access(user, pid)
+    if a == "log_bp" and not _plausible_bp(p.get("systolic"), p.get("diastolic")):
+        return {"ok": False, "speak": "That reading doesn't look right."}
+    if a == "mark_meds_taken" and p.get("slot") not in MED_SLOTS:
+        return {"ok": False, "speak": "I couldn't tell which pills."}
 
     if a == "read_day":
         return {"ok": True, "speak": _read_day(db, today=today)}

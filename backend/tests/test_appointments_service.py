@@ -25,3 +25,10 @@ def test_cancel_hides_from_list(db):
     a = appt.create(db, title="X", start=datetime(2026, 7, 2, 9, 0), created_by=u.id)
     assert appt.cancel(db, a.id) is True
     assert appt.list_between(db, datetime(2026, 7, 1), datetime(2026, 7, 31)) == []
+
+def test_monthly_on_31st_clamps_and_keeps_day(db):
+    u = _admin(db)
+    appt.create(db, title="End of month", start=datetime(2026, 1, 31, 9, 0),
+                recurrence="monthly", created_by=u.id)
+    occ = appt.list_between(db, datetime(2026, 1, 1), datetime(2026, 5, 31, 23, 59))
+    assert [(o.start.month, o.start.day) for o in occ] == [(1, 31), (2, 28), (3, 31), (4, 30), (5, 31)]

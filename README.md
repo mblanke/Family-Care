@@ -127,7 +127,7 @@ Save as PDF to hand to a clinician.
 ## Claude remote-control (MCP)
 
 The `mcp` service exposes family-hub to the Claude app over Tailscale (streamable HTTP, port 8765),
-protected by `MCP_TOKEN`. Add it in the Claude app as an MCP server:
+protected by `MCP_TOKEN` (it refuses to start if the token is a placeholder or under 32 characters). Add it in the Claude app as an MCP server:
 `http://<atlas-tailscale-ip>:8765` with the bearer token from your `.env`.
 
 It operates at **admin scope** and is a thin wrapper over the same service layer as the web app —

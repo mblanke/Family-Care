@@ -24,3 +24,15 @@ async def test_empty_token_returns_none():
     verifier = StaticTokenVerifier("secret")
     result = await verifier.verify_token("")
     assert result is None
+
+
+@pytest.mark.parametrize("token", ["", "short", "change-me-mcp-token"])
+def test_require_token_refuses_weak(token):
+    from mcpserver.server import require_token
+    with pytest.raises(RuntimeError):
+        require_token(token)
+
+
+def test_require_token_accepts_random():
+    from mcpserver.server import require_token
+    require_token("a" * 64)

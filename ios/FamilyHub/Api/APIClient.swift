@@ -108,7 +108,8 @@ final class APIClient: @unchecked Sendable {
         do {
             return try await dataOnce(request)
         } catch let error as APIError where error.isAuthFailure {
-            guard let creds = Keychain.loadCredentials() else {
+            // Only re-send the password to the server that accepted it, never to a newly typed one.
+            guard let creds = Keychain.loadCredentials(), creds.server == serverURL else {
                 await MainActor.run { self.onAuthExpired?() }
                 throw error
             }
@@ -167,7 +168,8 @@ final class APIClient: @unchecked Sendable {
         do {
             return try await performOnce(request)
         } catch let error as APIError where error.isAuthFailure && retryOn401 {
-            guard let creds = Keychain.loadCredentials() else {
+            // Only re-send the password to the server that accepted it, never to a newly typed one.
+            guard let creds = Keychain.loadCredentials(), creds.server == serverURL else {
                 await MainActor.run { self.onAuthExpired?() }
                 throw error
             }
