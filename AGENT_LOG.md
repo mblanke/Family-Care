@@ -356,3 +356,11 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
   answers 200, so dropping the iOS http exception is safe.
 - DoD passed (290 backend, 112 web); mcpserver and iOS tests pass. Next: push + deploy (runs the migration),
   then TestFlight 1.6.
+
+## 2026-12-13 (deploy 3) — Mac (guapo) — `main` @ 9e21657
+
+- Pushed low-finding fixes to both mains and deployed to Atlas by hand. Backup
+  `/opt/stacks/family-hub/backup-pre-low-20261213-090143.sql` (24 tables, complete). Migration f2a3b4c5d6e7
+  applied (6 users, session_version 0, nobody signed out). healthz 200 (public + ts.net), bad login 401,
+  20 MB cap returns 413 on the API, mcp 401 without token.
+- Next: TestFlight 1.6 for the iOS changes (https-only, cookie clear, 429 handling).
