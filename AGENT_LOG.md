@@ -503,3 +503,12 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   folder or on the NAS.
 - Deploy step change: take the pre-deploy dump with the encrypted one-off command in README "Data & backup"
   (`pg_dump | gpg --recipient-file ... -o backup-pre-<ts>.sql.gpg`), not `> backup-pre-<ts>.sql`.
+
+## 2026-12-13 (close-out) — Mac (guapo) — `main` @ this commit
+
+- Plaintext local dump item is DONE (entry above): no plaintext DB dumps on Atlas or the NAS.
+- Owner to do: save the backup private key in a password manager (copies only on Atlas and the Mac).
+- Still open: Cloudflare login rate rule (owner); push endpoint owner check and deploy-workflow
+  `accept-new`; uploads parsed before auth; no wound-entry rate limit; web click-through and on-device iOS
+  check not done by me.
+- Kanzo in review for the owner: #152, #153, #156, #160. Tree clean; nothing in progress.
