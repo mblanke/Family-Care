@@ -1,0 +1,10 @@
+[Unit]
+Description=Family Hub database backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=soadmin
+WorkingDirectory=/opt/stacks/family-hub
+ExecStart=/opt/stacks/family-hub/scripts/atlas-backup/backup-db.sh

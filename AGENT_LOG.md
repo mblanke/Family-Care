@@ -433,3 +433,16 @@ Still open (none started):
   Whether Atlas backs up the `pgdata` volume elsewhere was not checked.
 
 Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing in progress.
+
+## 2026-12-13 (nightly DB backup) — Mac (guapo)
+
+- Added `scripts/atlas-backup/` (backup-db.sh + family-hub-backup.{service,timer}), modelled on sharp-edge's
+  backup. Installed and enabled on Atlas; next run Mon 03:45ish. First run: `familyhub-20261213-121109.dump`
+  (83 KB, 24 tables, 6 users) on the NAS at `/mnt/media/Backups/family-hub/`, 14-day retention, refuses to run
+  if the NAS isn't mounted.
+- Restore tested into a throwaway DB in the db container: 24 tables, 6 users, 13 meds, alembic f2a3b4c5d6e7,
+  identical to live; scratch DB dropped. README "Data & backup" documents install, check and restore.
+- Closes the "no scheduled backup" open item. Not done: no alert on failure (a failed run only shows in
+  `systemctl --failed` / journal); dumps on the NAS are unencrypted health data.
+- Incident: a malformed command of mine piped the tar of these files into a remote shell before the real
+  install. Checked: home dir, stack and live DB untouched; at most it created the backup folder.

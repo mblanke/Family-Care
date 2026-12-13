@@ -53,11 +53,30 @@ skips with a notice.
 
 ## Data & backup
 
-All data is in the Postgres `pgdata` named volume. Back up with:
+All data is in the Postgres `pgdata` named volume.
+
+**Nightly backup (Atlas).** `family-hub-backup.timer` runs `scripts/atlas-backup/backup-db.sh` at about
+03:45. It writes a verified custom-format dump to the NAS at `/mnt/media/Backups/family-hub/` and keeps 14
+days. It refuses to run if the NAS isn't mounted. Check it with
+`journalctl -u family-hub-backup -n 5` (each good run logs `ok ... tables=24 users=N`).
+Install or reinstall after a deploy (the script itself arrives with the code):
+```bash
+cd /opt/stacks/family-hub/scripts/atlas-backup
+sudo install -m 644 family-hub-backup.service family-hub-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now family-hub-backup.timer
+```
+The dumps hold the family's health data unencrypted; anyone who can read that NAS share can read them.
+
+**Restore** a dump (this replaces the live data, so take a fresh dump first):
+```bash
+docker compose cp /mnt/media/Backups/family-hub/familyhub-YYYYMMDD-HHMMSS.dump db:/tmp/r.dump
+docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner /tmp/r.dump'
+```
+
+**One-off dump** before a risky change:
 ```bash
 docker compose exec db pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > backup-$(date +%F).sql
 ```
-Restore: `cat backup.sql | docker compose exec -T db psql -U "$POSTGRES_USER" "$POSTGRES_DB"`.
 
 ## Install on each iPad (verify manually)
 
