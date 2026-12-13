@@ -463,3 +463,11 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   family-hub-backup.service failed"). Override removed, unit reset; a real run right after was ok
   (`familyhub-20261213-122320.dump`, 24 tables, 6 users). One labelled TEST alert was sent to nsm-alerts.
 - Kanzo #160: alert half done; encrypting the dumps remains.
+
+## 2026-12-13 (close-out) — Mac (guapo) — `main` @ this commit
+
+- Backup failure alert is DONE (entry above); of Kanzo #160 only encrypting the NAS dumps is left.
+- Other open items unchanged from the previous close-out: Cloudflare login rate rule (owner); push endpoint
+  owner check and deploy-workflow `accept-new`; uploads parsed before auth; no wound-entry rate limit;
+  web click-through and on-device iOS check not done by me.
+- Kanzo in review for the owner: #152, #153, #156. #160 still todo. Tree clean; nothing in progress.
