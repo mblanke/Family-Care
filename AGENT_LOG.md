@@ -322,3 +322,10 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
   password (existing installs sign in once after updating).
 - DoD passed; mcpserver tests (not in DoD) pass with `PYTHONPATH=backend:.`; iOS tests pass.
 - Next: push + deploy backend/mcp; the iOS fix needs a TestFlight 1.5.
+
+## 2026-12-12 (deploy 2) — Mac (guapo) — `main` @ 31ef457
+
+- Pushed medium-finding fixes to both mains and deployed to Atlas by hand. Backup
+  `/opt/stacks/family-hub/backup-pre-medium-20261212-231038.sql` (24 tables, complete). api/mcp/db up, healthz 200,
+  public 200, mcp started with the token guard and returns 401 without a token.
+- Next: TestFlight 1.5 for the iOS re-login fix.
