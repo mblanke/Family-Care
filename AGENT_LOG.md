@@ -471,3 +471,18 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   owner check and deploy-workflow `accept-new`; uploads parsed before auth; no wound-entry rate limit;
   web click-through and on-device iOS check not done by me.
 - Kanzo in review for the owner: #152, #153, #156. #160 still todo. Tree clean; nothing in progress.
+
+## 2026-12-13 (encrypted backups) — Mac (guapo)
+
+- Nightly dumps are now GPG-encrypted on the way to the NAS (`familyhub-*.dump.gpg`); plaintext never lands
+  there. Dedicated key "Family Hub backup" (fpr A9B45BFD4C612980A1B42E8A02AD5B623CBD5F17, ed25519 + cv25519
+  subkey, no passphrase, no expiry), made with `gpg --quick-gen-key` + `--quick-add-key ... encr`.
+  Public key: Atlas `~/.config/family-hub-backup/backup-key.pub.asc`. Private key: Atlas
+  `~/.config/family-hub-backup/gnupg/` and `backup-key.secret.asc` (600), plus a copy on the Mac at
+  `~/.config/family-hub-backup/backup-key.secret.asc` (600). Neither is in the repo or on the NAS.
+- Tested: run at 16:04 ok (24 tables, 6 users); decrypted with Atlas's key and restored into a throwaway DB:
+  identical to live (24 tables, 6 users, 13 meds, alembic f2a3b4c5d6e7); the Mac key also decrypts it.
+- Today's 2 earlier plaintext dumps encrypted in place (decrypt matched byte-for-byte, original dates kept),
+  then the plaintext removed. Kanzo #160 done -> review.
+- Owner to do: save the private key in a password manager. Not changed: `backup-pre-low-*.sql` in the stack
+  folder on Atlas's own disk is still plaintext (local, not on the NAS).

@@ -56,8 +56,8 @@ skips with a notice.
 All data is in the Postgres `pgdata` named volume.
 
 **Nightly backup (Atlas).** `family-hub-backup.timer` runs `scripts/atlas-backup/backup-db.sh` at about
-03:45. It writes a verified custom-format dump to the NAS at `/mnt/media/Backups/family-hub/` and keeps 14
-days. It refuses to run if the NAS isn't mounted. Check it with
+03:45. It writes a verified custom-format dump, encrypted with GPG to a backup-only public key, to the NAS
+at `/mnt/media/Backups/family-hub/` (`familyhub-*.dump.gpg`) and keeps 14 days. It refuses to run if the NAS isn't mounted. Check it with
 `journalctl -u family-hub-backup -n 5` (each good run logs `ok ... tables=24 users=N`). A failed run
 pages the ntfy `nsm-alerts` topic through Atlas's shared `ntfy-failure@` unit, with the last log lines.
 Install or reinstall after a deploy (the script itself arrives with the code):
@@ -66,11 +66,16 @@ cd /opt/stacks/family-hub/scripts/atlas-backup
 sudo install -m 644 family-hub-backup.service family-hub-backup.timer /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now family-hub-backup.timer
 ```
-The dumps hold the family's health data unencrypted; anyone who can read that NAS share can read them.
+**Backup key.** The NAS holds only encrypted files. The key lives on Atlas in
+`~soadmin/.config/family-hub-backup/` (`backup-key.pub.asc` encrypts; `gnupg/` holds the private key) and a
+copy of the private key is on the Mac at `~/.config/family-hub-backup/backup-key.secret.asc`. Keep a third
+copy in a password manager: without the private key the backups cannot be read. Never put it on the NAS.
+To set up a new key: see the 2026-12-13 "encrypted backups" entry in `AGENT_LOG.md`.
 
 **Restore** a dump (this replaces the live data, so take a fresh dump first):
 ```bash
-docker compose cp /mnt/media/Backups/family-hub/familyhub-YYYYMMDD-HHMMSS.dump db:/tmp/r.dump
+GNUPGHOME=~/.config/family-hub-backup/gnupg gpg --decrypt /mnt/media/Backups/family-hub/familyhub-YYYYMMDD-HHMMSS.dump.gpg \
+  | docker compose exec -T db sh -c 'cat > /tmp/r.dump'
 docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner /tmp/r.dump'
 ```
 
