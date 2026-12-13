@@ -398,3 +398,11 @@ Open / next (none started):
   resolving `pyproject.toml` at build time. Verified: amd64 image freeze == Atlas freeze; DoD and mcpserver
   tests pass in a venv built from the lock. Not deployed (no version change; next deploy rebuilds the same set).
 - Next: the backend deps can now be advisory-checked (OSV), which was the audit's open gap.
+
+## 2026-12-13 (backend dependency check) — Mac (guapo)
+
+- OSV check of all 91 packages in `backend/requirements.lock` (direct + transitive): 0 advisories, 0 query
+  errors (control: starlette 0.27.0 returns 14, so the query works). Output on the Mac:
+  `~/security-audit-skill/family-hub/run-1/deps-py/`. The audit's "backend deps never checked" gap is closed.
+- Note: the skill's scan-deps reads `requirements*.txt`, not `requirements.lock`; I scanned a scratch copy.
+  Re-check after any lock upgrade.
