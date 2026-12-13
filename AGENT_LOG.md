@@ -486,3 +486,12 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   then the plaintext removed. Kanzo #160 done -> review.
 - Owner to do: save the private key in a password manager. Not changed: `backup-pre-low-*.sql` in the stack
   folder on Atlas's own disk is still plaintext (local, not on the NAS).
+
+## 2026-12-13 (close-out) — Mac (guapo) — `main` @ this commit
+
+- Nightly backup is complete: verified, alerting (ntfy), encrypted (GPG). Kanzo #160 in review.
+- Owner to do: save the backup private key in a password manager (copies only on Atlas and the Mac).
+- Still open: Cloudflare login rate rule (owner); push endpoint owner check and deploy-workflow
+  `accept-new`; uploads parsed before auth; no wound-entry rate limit; plaintext `backup-pre-low-*.sql` on
+  Atlas's local disk; web click-through and on-device iOS check not done by me.
+- Kanzo in review for the owner: #152, #153, #156, #160. Tree clean; nothing in progress.
