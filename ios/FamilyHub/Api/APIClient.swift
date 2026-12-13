@@ -21,7 +21,7 @@ enum APIError: LocalizedError {
 
 /// JSON client for the family-hub API. Session auth rides on the `fh_session`
 /// cookie, which URLSession's shared HTTPCookieStorage stores and re-sends
-/// automatically (it has no Secure flag, so plain http over the tailnet works).
+/// automatically. Only https servers are accepted (LoginView.cleanServer).
 /// On a 401 we re-login once with Keychain credentials, then retry.
 final class APIClient: @unchecked Sendable {
     static let shared = APIClient()
@@ -218,6 +218,8 @@ enum ErrorCopy {
             case 401: return "Please sign in again."
             case 403: return "This account isn't allowed to do that."
             case 404: return "That item isn't there any more. Pull down to refresh."
+            case 413: return "That photo is too large to send."
+            case 429: return "Too many sign-in tries. Wait a few minutes and try again."
             case 500...: return "The family server had a problem. Please try again in a minute."
             default: return "That didn't save. Check what you entered and try again."
             }

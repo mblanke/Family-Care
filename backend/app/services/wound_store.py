@@ -4,12 +4,17 @@ import uuid
 
 MAX_BYTES = 15 * 1024 * 1024
 MAX_PHOTOS_PER_ENTRY = 6
+MAX_TOTAL_BYTES = 20 * 1024**3   # keep a runaway uploader from filling the shared volume
 
 _MEDIA_TYPES = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 
 
 class PhotoRejected(ValueError):
     """The upload is not an image this app stores."""
+
+
+class StorageFull(Exception):
+    pass
 
 
 def photo_dir() -> str:
@@ -38,6 +43,9 @@ def save(image_bytes: bytes) -> str:
     if ext is None:
         raise PhotoRejected("Only JPEG, PNG or WEBP photos can be stored.")
     os.makedirs(photo_dir(), exist_ok=True)
+    used = sum(e.stat().st_size for e in os.scandir(photo_dir()) if e.is_file())
+    if used + len(image_bytes) > MAX_TOTAL_BYTES:
+        raise StorageFull("Wound photo storage is full. Ask the admin to free space.")
     name = f"{uuid.uuid4().hex}.{ext}"
     with open(os.path.join(photo_dir(), name), "wb") as f:
         f.write(image_bytes)

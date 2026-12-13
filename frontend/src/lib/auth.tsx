@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api/client";
+import { disablePush } from "./push";
 
 export interface User { id: number; username: string; display_name: string;
   role: "admin" | "family" | "parent"; font_scale: "compact" | "normal" | "large"; person_id: number | null; }
@@ -35,8 +36,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await refresh();
   }
   async function logout() {
+    // A signed-out tablet must not keep showing family health reminders on its lock screen.
+    try { await disablePush(); } catch { /* no push here, or already gone */ }
     await api.post("/api/auth/logout");
     await clearApiCache();
+    // Drafts and person picks belong to the person signing out.
+    try { Object.keys(sessionStorage).filter((k) => k.startsWith("fh.")).forEach((k) => sessionStorage.removeItem(k)); } catch { /* none */ }
     setUser(null);
   }
 

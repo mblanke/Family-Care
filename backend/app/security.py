@@ -14,13 +14,14 @@ def hash_password(plain: str) -> str:
 def verify_password(plain: str, hashed: str) -> bool:
     return bcrypt.checkpw(plain.encode(), hashed.encode())
 
-def sign_session(user_id: int) -> str:
-    return _serializer().dumps({"uid": user_id})
+def sign_session(user_id: int, version: int = 0) -> str:
+    return _serializer().dumps({"uid": user_id, "v": version})
 
-def read_session(token: str) -> int | None:
+def read_session(token: str) -> tuple[int, int] | None:
+    """(user id, session version). Tokens issued before versions existed count as version 0."""
     try:
         data = _serializer().loads(token, max_age=SESSION_MAX_AGE)
     except (BadSignature, SignatureExpired, Exception):
         return None
-    uid = data.get("uid")
-    return uid if isinstance(uid, int) else None
+    uid, v = data.get("uid"), data.get("v", 0)
+    return (uid, v) if isinstance(uid, int) and isinstance(v, int) else None

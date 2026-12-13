@@ -37,7 +37,8 @@ export function AppShell() {
   const { scale, setScale, options, label } = useFontScale();
   const isParent = user?.role === "parent";
   const [confirmOut, setConfirmOut] = useState(false);
-  const section = SECTION[useSyncExternalStore(subscribeTab, readTab)] ?? "Today";
+  const tab = useSyncExternalStore(subscribeTab, readTab);
+  const section = Object.hasOwn(SECTION, tab) ? SECTION[tab] : "Today";   // ?tab=__proto__ must not crash
   const shortName = displayName.replace(/^The\s+/i, "");
 
   return (

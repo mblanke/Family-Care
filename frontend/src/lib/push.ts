@@ -57,8 +57,9 @@ export async function enablePush(): Promise<boolean> {
 /** Tear down the local subscription and tell the API to forget it. */
 export async function disablePush(): Promise<void> {
   if (!pushSupported()) return;
-  const reg = await navigator.serviceWorker.ready;
-  const sub = await reg.pushManager.getSubscription();
+  // getRegistration, not .ready: .ready never settles when no worker registered (sign-out must not hang).
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = await reg?.pushManager.getSubscription();
   if (sub) {
     await api.post("/api/push/unsubscribe", { endpoint: sub.endpoint });
     await sub.unsubscribe();

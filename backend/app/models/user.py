@@ -24,3 +24,4 @@ class User(Base):
     font_scale: Mapped[str] = mapped_column(default="normal", nullable=False)
     person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"), nullable=True)
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    session_version: Mapped[int] = mapped_column(default=0, server_default="0", nullable=False)

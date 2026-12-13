@@ -8,9 +8,10 @@ from app.security import SESSION_COOKIE, read_session
 
 def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     token = request.cookies.get(SESSION_COOKIE)
-    uid = read_session(token) if token else None
-    user = db.get(User, uid) if uid else None
-    if user is None or not user.is_active:
+    claims = read_session(token) if token else None
+    user = db.get(User, claims[0]) if claims else None
+    # A bumped session_version (logout) ends every token issued before it.
+    if user is None or not user.is_active or claims[1] != user.session_version:
         raise HTTPException(status_code=401, detail="Not authenticated")
     return user
 

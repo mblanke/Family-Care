@@ -15,3 +15,11 @@ def db():
         yield s
     finally:
         s.close()
+
+
+@pytest.fixture(autouse=True)
+def _reset_login_backoff():
+    from app.routers import auth as auth_router
+    auth_router._FAILS.clear()
+    yield
+    auth_router._FAILS.clear()

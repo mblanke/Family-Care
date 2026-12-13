@@ -13,9 +13,14 @@ def create_user(db: Session, *, username: str, password: str, display_name: str,
     return u
 
 
+# Checked when the user is unknown, so a miss costs the same bcrypt time as a wrong password.
+_DUMMY_HASH = hash_password("timing-equaliser")
+
+
 def authenticate(db: Session, username: str, password: str) -> User | None:
     u = db.scalar(select(User).where(User.username == username))
     if u is None or not u.is_active:
+        verify_password(password, _DUMMY_HASH)
         return None
     if not verify_password(password, u.password_hash):
         return None

@@ -8,7 +8,8 @@ def test_password_round_trip():
 
 def test_session_sign_and_read():
     tok = security.sign_session(42)
-    assert security.read_session(tok) == 42
+    assert security.read_session(tok) == (42, 0)
+    assert security.read_session(security.sign_session(42, 3)) == (42, 3)
 
 def test_tampered_session_rejected():
     assert security.read_session("garbage.not.signed") is None

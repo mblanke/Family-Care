@@ -1,12 +1,13 @@
 from datetime import date
 from pydantic import BaseModel, ConfigDict
+from app.schemas._limits import Short, Long
 
 
 class BillIn(BaseModel):
-    name: str
-    cadence: str = "monthly"
+    name: Short
+    cadence: Short = "monthly"
     due_day_start: int
-    holder: str | None = None
+    holder: Short | None = None
     month: int | None = None
     due_day_end: int | None = None
     active: bool = True

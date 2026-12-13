@@ -48,6 +48,10 @@ final class AppSession {
 
     func logout() async {
         await APIClient.shared.logout()
+        // Drop the session cookie locally too: the server call may have failed (offline).
+        if let url = URL(string: APIClient.shared.serverURL) {
+            HTTPCookieStorage.shared.cookies(for: url)?.forEach(HTTPCookieStorage.shared.deleteCookie)
+        }
         Keychain.delete()
         Drafts.clearAll()   // a shared iPad must not show the next person someone else's draft
         user = nil

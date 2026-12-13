@@ -1,3 +1,4 @@
+import re
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.db import get_db
@@ -19,6 +20,8 @@ def get_regimen(pid: int, db: Session = Depends(get_db), _: User = Depends(curre
 @router.post("/people/{pid}/medications", response_model=MedOut)
 def add(pid: int, body: MedIn, db: Session = Depends(get_db), user: User = Depends(_admin)):
     photo_path = None
+    if body.scan_id and not re.fullmatch(r"[0-9a-f]{32}", body.scan_id):
+        raise HTTPException(status_code=422, detail="invalid scan_id")
     if body.scan_id:
         photo_path = scan_store.keep(body.scan_id) if body.keep_photo else None
         if not body.keep_photo:

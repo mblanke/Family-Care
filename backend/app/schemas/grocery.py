@@ -1,9 +1,10 @@
 from pydantic import BaseModel, ConfigDict
+from app.schemas._limits import Short, Long
 
 
 class GroceryIn(BaseModel):
-    name: str
-    store: str = "either"
+    name: Short
+    store: Short = "either"
     qty: int = 1
 
 
@@ -16,7 +17,7 @@ class GroceryQtyIn(BaseModel):
 
 
 class GroceryNameIn(BaseModel):
-    name: str
+    name: Short
 
 
 class GroceryOut(BaseModel):

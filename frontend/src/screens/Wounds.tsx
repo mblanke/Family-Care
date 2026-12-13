@@ -108,9 +108,10 @@ export function WarningBox({ flags, contacts, onClose }: { flags: Flags; contact
 }
 
 interface Draft { f: Record<string, string>; checks: Record<string, boolean>; ticked: string[]; clinic: boolean }
-const draftKey = (woundId: number) => `fh.wound.draft.${woundId}`;
-function readDraft(woundId: number): Partial<Draft> {
-  try { return JSON.parse(sessionStorage.getItem(draftKey(woundId)) ?? "{}"); } catch { return {}; }
+// Keyed by user too, so an expired session that someone else signs into never shows the last draft.
+const draftKey = (userId: number | undefined, woundId: number) => `fh.wound.draft.${userId ?? "anon"}.${woundId}`;
+function readDraft(userId: number | undefined, woundId: number): Partial<Draft> {
+  try { return JSON.parse(sessionStorage.getItem(draftKey(userId, woundId)) ?? "{}"); } catch { return {}; }
 }
 
 function EntryForm({ wound, signs, onSaved, onCancel }: {
@@ -118,18 +119,19 @@ function EntryForm({ wound, signs, onSaved, onCancel }: {
 }) {
   // The typed fields survive a tab switch or the idle return-to-Today.
   // shortcut: photos aren't kept in the draft (File objects can't go in sessionStorage); use IndexedDB if that bites.
-  const [draft] = useState(() => readDraft(wound.id));
+  const { user } = useAuth();
+  const [draft] = useState(() => readDraft(user?.id, wound.id));
   const [f, setF] = useState<Record<string, string>>(draft.f ?? {});
   const [checks, setChecks] = useState<Record<string, boolean>>(draft.checks ?? {});
   const [ticked, setTicked] = useState<string[]>(draft.ticked ?? []);
   const [clinic, setClinic] = useState(draft.clinic ?? false);
   useEffect(() => {
-    try { sessionStorage.setItem(draftKey(wound.id), JSON.stringify({ f, checks, ticked, clinic })); } catch { /* not kept */ }
-  }, [wound.id, f, checks, ticked, clinic]);
+    try { sessionStorage.setItem(draftKey(user?.id, wound.id), JSON.stringify({ f, checks, ticked, clinic })); } catch { /* not kept */ }
+  }, [user?.id, wound.id, f, checks, ticked, clinic]);
   // Restored values hidden in a closed "More details" would be submitted unseen — open it.
   const draftHasMore = Object.entries(draft.f ?? {}).some(([k, v]) => k !== "length_cm" && k !== "width_cm" && v.trim() !== "")
     || Object.values(draft.checks ?? {}).some(Boolean) || draft.clinic === true;
-  const clearDraft = () => { try { sessionStorage.removeItem(draftKey(wound.id)); } catch { /* none */ } };
+  const clearDraft = () => { try { sessionStorage.removeItem(draftKey(user?.id, wound.id)); } catch { /* none */ } };
   const [closeup, setCloseup] = useState<File | null>(null);
   const [context, setContext] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);

@@ -174,3 +174,16 @@ def test_mark_healed_and_signs_catalogue(env):
     assert env.put(f"/api/wounds/{wid}", json={"site": "sole", "status": "open"}).json()["healed_at"] is None
     signs = env.get("/api/wounds/signs").json()
     assert {"key": "fever_chills", "label": "Fever over 38 °C, or chills", "level": "emergency"} in signs
+
+
+def test_wound_text_is_capped(env):
+    _login(env, "kid")
+    r = env.post(f"/api/people/{env.dad}/wounds", json={"site": "heel", "care_plan": "x" * 4001})
+    assert r.status_code == 422
+
+
+def test_photo_refused_when_storage_full(env, monkeypatch):
+    _login(env, "kid")
+    eid = env.post(f"/api/wounds/{_wound(env)}/entries", json={"pain": 1}).json()["id"]
+    monkeypatch.setattr(wound_store, "MAX_TOTAL_BYTES", len(JPEG) - 1)
+    assert _photo(env, eid).status_code == 507

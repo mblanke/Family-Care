@@ -146,14 +146,23 @@ struct LoginView: View {
         #endif
     }
 
+    /// Trimmed https URL, or nil: the password must never go over plain http.
+    static func cleanServer(_ raw: String) -> String? {
+        var cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        while cleaned.hasSuffix("/") { cleaned = String(cleaned.dropLast()) }
+        if !cleaned.contains("://") { cleaned = "https://" + cleaned }
+        return cleaned.lowercased().hasPrefix("https://") ? cleaned : nil
+    }
+
     private func signIn() async {
         busy = true
         errorText = nil
         defer { busy = false }
         do {
-            var cleaned = server.trimmingCharacters(in: .whitespacesAndNewlines)
-            while cleaned.hasSuffix("/") { cleaned = String(cleaned.dropLast()) }
-            if !cleaned.contains("://") { cleaned = "http://" + cleaned }
+            guard let cleaned = Self.cleanServer(server) else {
+                errorText = "The server address must start with https://."
+                return
+            }
             try await session.login(server: cleaned, username: username, password: password)
         } catch let error as APIError where error.isAuthFailure {
             // At sign-in a 401 means the username or password, not an expired session.

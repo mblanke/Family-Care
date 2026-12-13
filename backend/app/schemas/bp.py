@@ -1,5 +1,6 @@
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict
+from app.schemas._limits import Short, Long
 
 
 class BpIn(BaseModel):
@@ -7,7 +8,7 @@ class BpIn(BaseModel):
     diastolic: int
     pulse: int | None = None
     taken_at: datetime | None = None
-    note: str | None = None
+    note: Long | None = None
 
 
 class TargetIn(BaseModel):
@@ -15,7 +16,7 @@ class TargetIn(BaseModel):
     sys_high: int
     dia_low: int
     dia_high: int
-    doctor_label: str
+    doctor_label: Short
 
 
 class TargetOut(BaseModel):

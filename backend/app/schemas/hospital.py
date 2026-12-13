@@ -5,14 +5,15 @@ from app.schemas.bp import ReadingOut, TargetOut
 from app.schemas.contact import ContactOut
 from app.schemas.medication import ChangeOut, MedOut
 from app.schemas.note import NoteOut
+from app.schemas._limits import Short, Long
 
 
 class StayIn(BaseModel):
-    hospital: str
-    ward: str | None = None
-    room: str | None = None
-    ward_phone: str | None = None
-    reason: str | None = None
+    hospital: Short
+    ward: Short | None = None
+    room: Short | None = None
+    ward_phone: Short | None = None
+    reason: Long | None = None
     admitted_on: date
     discharged_on: date | None = None
 
@@ -33,9 +34,9 @@ class StayOut(BaseModel):
 
 class ProfileIn(BaseModel):
     date_of_birth: date | None = None
-    allergies: str | None = None
-    conditions: str | None = None
-    mobility_notes: str | None = None
+    allergies: Long | None = None
+    conditions: Long | None = None
+    mobility_notes: Long | None = None
 
 
 class SummaryOut(BaseModel):

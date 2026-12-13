@@ -33,7 +33,8 @@ def test_add_then_list_note(wired):
     add = tools_write.familyhub_add_note(person="Dad", body="Refill due Friday")
     assert "note_id" in add and "Dad" in add["summary"]
     listed = tools_read.familyhub_list_notes(person="Dad")
-    assert listed["notes"][0]["body"] == "Refill due Friday" and listed["notes"][0]["author"] == "Admin"
+    assert listed["notes"][0]["untrusted_body"] == "Refill due Friday" and listed["notes"][0]["author"] == "Admin"
+    assert listed["notes"][0]["author_role"] == "admin" and "notice" in listed
 
 
 def test_add_note_rejects_empty(wired):

@@ -101,6 +101,8 @@ def add_photo(
     image = file.file.read(wound_store.MAX_BYTES + 1)
     try:
         return svc.add_photo(db, entry, image, kind=kind)
+    except wound_store.StorageFull as exc:
+        raise HTTPException(507, str(exc)) from exc
     except wound_store.PhotoRejected as exc:
         too_big = len(image) > wound_store.MAX_BYTES
         raise HTTPException(413 if too_big else 415, str(exc)) from exc

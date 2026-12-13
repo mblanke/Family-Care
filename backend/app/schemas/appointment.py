@@ -1,17 +1,18 @@
 from datetime import datetime
 from typing import Literal
 from pydantic import BaseModel
+from app.schemas._limits import Short, Long
 
 
 class AppointmentIn(BaseModel):
-    title: str
+    title: Short
     start: datetime
     end: datetime | None = None
-    location: str | None = None
+    location: Short | None = None
     person_id: int | None = None
     for_both: bool = False
     needs_ride: bool = False
-    notes: str | None = None
+    notes: Long | None = None
     recurrence: Literal["none", "monthly"] = "none"
     recur_day: int | None = None
 

@@ -67,23 +67,20 @@ def test_voice_requires_auth(env):
     assert env.post("/api/voice/interpret", json={"transcript": "hi"}).status_code == 401
 
 
-def test_execute_rejects_other_person_and_bad_values(env):
+def test_execute_lets_parent_help_other_but_checks_values(env):
     db = env.TS()
     mom = people.create_person(db, name="Mom", slug="mom", color="#aa0000")
     db.commit(); mom_id = mom.id
     db.close()
     _login(env)
+    # The parents help each other (owner decision 2026-12-13), so this is allowed.
     r = env.post("/api/voice/execute", json={"action": "log_bp",
                  "params": {"person_id": mom_id, "systolic": 120, "diastolic": 80}})
-    assert r.status_code == 403
-    r = env.post("/api/voice/execute", json={"action": "add_note",
-                 "params": {"person_id": mom_id, "body": "x"}})
-    assert r.status_code == 403
+    assert r.json()["ok"] is True
     r = env.post("/api/voice/execute", json={"action": "log_bp",
                  "params": {"person_id": 9999, "systolic": 120, "diastolic": 80}})
     assert r.json()["ok"] is False
-    me = env.get("/api/auth/me").json()["user"]["person_id"]
     r = env.post("/api/voice/execute", json={"action": "log_bp",
-                 "params": {"person_id": me, "systolic": 999, "diastolic": 80}})
+                 "params": {"person_id": mom_id, "systolic": 999, "diastolic": 80}})
     assert r.json()["ok"] is False
-    db = env.TS(); assert db.scalars(select(BpReading)).all() == []; db.close()
+    db = env.TS(); assert len(db.scalars(select(BpReading)).all()) == 1; db.close()

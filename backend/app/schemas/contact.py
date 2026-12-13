@@ -1,12 +1,13 @@
 from pydantic import BaseModel, ConfigDict
+from app.schemas._limits import Short, Long
 
 
 class ContactIn(BaseModel):
-    name: str
-    role: str
-    phone: str
-    address: str | None = None
-    notes: str | None = None
+    name: Short
+    role: Short
+    phone: Short
+    address: Long | None = None
+    notes: Long | None = None
     person_id: int | None = None
     is_emergency: bool = False
     sort_order: int = 0

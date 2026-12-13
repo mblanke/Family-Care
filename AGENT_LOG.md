@@ -334,3 +334,20 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
 
 - iOS 1.5 build 202612122315 uploaded to TestFlight. Carries the re-login host binding (audit X-94c784548e);
   users already signed in will be asked to sign in once after updating. Expires ~2027-03-12.
+
+## 2026-12-13 (low findings) — Mac (guapo)
+
+- Fixed the audit's low findings on `claude/ui-ux-fixes`, committed, NOT pushed or deployed. Includes a
+  migration (`f2a3b4c5d6e7`, users.session_version, tested up/down on Postgres 16).
+  - Logout now revokes the session on every device for that account (old tokens count as version 0, so the
+    deploy signs nobody out). Login backs off per username after 5 misses (429); unknown users cost a bcrypt.
+  - scan_id regex, birthday range/date checks (bad stored rows skipped), voice transcript <= 500, appointment
+    window <= 400 days, length caps on input text, 20 GB wound-photo quota (507), 20 MB request-body cap.
+  - MCP note bodies returned as `untrusted_body` with author role. Web: ?tab=__proto__ fix, logout drops push
+    and `fh.*` drafts, wound drafts keyed by user. iOS: https-only server, ATS http exception removed,
+    sign-out deletes the cookie locally.
+- Owner decision 2026-12-13: parents may act for each other, so findings 27/28 are skipped and the voice
+  person check was relaxed (exists/BP/slot checks stay).
+- Not fixed: push register/unregister owner check and deploy-workflow accept-new (primitives); Cloudflare rate
+  rule on /api/auth/login (outside repo).
+- DoD passed; mcpserver and iOS tests pass. Next: push + deploy (runs the migration), then TestFlight 1.6.

@@ -224,7 +224,6 @@ def execute_intent(db, intent: Intent, *, user, today: date) -> dict:
     """Perform a confirmed intent against the existing services. Returns {ok, speak}."""
     from app.services import bp, todos, grocery, notes as notes_svc, med_admin, people
 
-    from app.deps import check_person_access
     a = intent.action
     p = intent.params
 
@@ -233,7 +232,7 @@ def execute_intent(db, intent: Intent, *, user, today: date) -> dict:
         pid = p.get("person_id")
         if not isinstance(pid, int) or people.get_person(db, pid) is None:
             return {"ok": False, "speak": "I couldn't tell who that's for."}
-        check_person_access(user, pid)
+        # No per-parent check: the parents help each other, as the person picker allows.
     if a == "log_bp" and not _plausible_bp(p.get("systolic"), p.get("diastolic")):
         return {"ok": False, "speak": "That reading doesn't look right."}
     if a == "mark_meds_taken" and p.get("slot") not in MED_SLOTS:

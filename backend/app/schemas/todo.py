@@ -1,8 +1,9 @@
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict
+from app.schemas._limits import Short, Long
 
 class TodoIn(BaseModel):
-    text: str
+    text: Short
     assignee_id: int | None = None
 
 class TodoDoneIn(BaseModel):

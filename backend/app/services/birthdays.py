@@ -48,7 +48,10 @@ def _next_occurrence(today: date, month: int, day: int) -> date:
 def upcoming(db: Session, today: date, within_days: int = 30) -> list[UpcomingBirthday]:
     out: list[UpcomingBirthday] = []
     for b in db.scalars(select(Birthday)):
-        nxt = _next_occurrence(today, b.month, b.day)
+        try:
+            nxt = _next_occurrence(today, b.month, b.day)
+        except ValueError:  # a bad row stored before validation existed must not break Today
+            continue
         days = (nxt - today).days
         if 0 <= days <= within_days:
             turning = (nxt.year - b.year) if b.year else None

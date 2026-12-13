@@ -2,6 +2,7 @@ from datetime import date, datetime
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.services.wound_signs import SIGN_KEYS
+from app.schemas._limits import Short, Long
 
 Laterality = Literal["left", "right", "na"]
 Tissue = Literal["closed", "epithelial", "granulation", "slough", "necrotic"]
@@ -13,8 +14,8 @@ class WoundIn(BaseModel):
     site: str = Field(min_length=1, max_length=200)
     laterality: Laterality = "na"
     first_noticed: date | None = None
-    cause: str | None = None
-    care_plan: str | None = None
+    cause: Long | None = None
+    care_plan: Long | None = None
 
     @field_validator("site")
     @classmethod
@@ -60,11 +61,11 @@ class EntryIn(BaseModel):
     pain: int | None = Field(default=None, ge=0, le=10)
     temp_c: float | None = Field(default=None, ge=30, le=45)
     glucose_mmol: float | None = Field(default=None, ge=0, le=60)
-    dressing: str | None = None
+    dressing: Long | None = None
     offloading_worn: bool | None = None
     signs: list[str] = Field(default_factory=list)
-    clinician_note: str | None = None
-    note: str | None = None
+    clinician_note: Long | None = None
+    note: Long | None = None
 
     @field_validator("signs")
     @classmethod
