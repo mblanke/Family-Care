@@ -406,3 +406,20 @@ Open / next (none started):
   `~/security-audit-skill/family-hub/run-1/deps-py/`. The audit's "backend deps never checked" gap is closed.
 - Note: the skill's scan-deps reads `requirements*.txt`, not `requirements.lock`; I scanned a scratch copy.
   Re-check after any lock upgrade.
+
+## 2026-12-13 (final close-out) — Mac (guapo) — `main` @ this commit
+
+Supersedes the earlier close-out's open list. Nothing uncommitted; nothing in progress.
+- Live: Atlas runs `main` (migration head f2a3b4c5d6e7); iOS 1.6 build 202612130904 on TestFlight.
+- Deploys are manual (auto-deploy timer DISABLED). Images now install `backend/requirements.lock` (hashed,
+  pinned to what Atlas ran); edit pyproject.toml → regenerate the lock (command in its header).
+- Security audit fully worked: critical/high/medium/low fixed; backend deps OSV-checked (0 advisories).
+  Kanzo #152, #153, #156 in review for the owner.
+- Owner decision: parents may read/write for each other (meds, BP, notes, voice).
+
+Still open (none started):
+- Cloudflare rate-limit rule on `/api/auth/login` (edge, owner's call).
+- Primitives: push register/unregister has no owner check; deploy workflow ssh `accept-new`.
+- Partial: uploads parsed before auth (20 MB cap); no wound-entry rate limit (20 GB quota).
+- Not done by me: click-through of the web app after the last deploys; installing iOS builds on a device;
+  pruning the `/opt/stacks/family-hub/backup-pre-*.sql` files on Atlas.
