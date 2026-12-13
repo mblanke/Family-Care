@@ -369,3 +369,24 @@ Plan (Builds A-D): Kanzo `family-hub#100`; full plan in `~/.claude/plans/i-need-
 
 - iOS 1.6 build 202612130904 uploaded to TestFlight: https-only server address, sign-out clears the cookie
   locally, a 429 on silent re-login keeps the user signed in. Expires ~2027-03-13.
+
+## 2026-12-13 (close-out) — Mac (guapo) — `main` @ this commit
+
+State: everything from the 2026-12-12/13 sessions is shipped. Nothing uncommitted.
+- `main` (GitHub + Gitea) is now the live line; `claude/ui-ux-fixes` == `main`. The older
+  `claude/testflight-update-features-d7150d` / `claude/wound-log-on-live` lines are merged into it.
+- Atlas runs `main` (migration head f2a3b4c5d6e7). Auto-deploy timer is still DISABLED: deploy by hand
+  (backup → `git archive | tar -x` → `docker compose up -d --build`). Backups from these deploys are in
+  `/opt/stacks/family-hub/backup-pre-*.sql`; prune when no longer needed.
+- iOS on TestFlight: 1.6 build 202612130904 (expires ~2027-03-13).
+- Security audit (~/security-audit-skill/family-hub/run-1 on the Mac): critical/high/medium/low fixed.
+  Kanzo: #152 (UI/UX), #153 (mediums), #156 (lows) all in review for the owner.
+- Owner decision: parents may read/write for each other (meds, BP, notes, voice).
+
+Open / next (none started):
+- Cloudflare rate-limit rule on `/api/auth/login` (edge, outside repo).
+- Primitives left: push register/unregister has no owner check; `.github/workflows/deploy-atlas.yml` uses
+  ssh `accept-new` (pin the host key if auto-deploy is re-enabled).
+- Partial: uploads parsed before auth (20 MB cap); no wound-entry rate limit (20 GB quota).
+- Backend has no Python lockfile, so its dependencies were never advisory-checked.
+- Web app not clicked through after the last deploys; iOS builds not installed on a device by me.
