@@ -512,3 +512,12 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   `accept-new`; uploads parsed before auth; no wound-entry rate limit; web click-through and on-device iOS
   check not done by me.
 - Kanzo in review for the owner: #152, #153, #156, #160. Tree clean; nothing in progress.
+
+## 2026-12-13 (push owner check) — Mac (guapo) — committed on `claude/ui-ux-fixes`, NOT pushed or deployed
+
+- `/api/push/unsubscribe` now deletes only the caller's own subscription (still always 204, so it doesn't
+  reveal whether another account's endpoint exists).
+- `/api/push/subscribe` on an endpoint owned by another account returns 409 unless the request carries that
+  subscription's same p256dh/auth keys (the same browser, e.g. a shared iPad after a user switch).
+- Tests: service + API tests for both; DoD passed (293 backend tests), MCP tests 22 passed.
+- Next: push to main and deploy when the owner asks. No migration.

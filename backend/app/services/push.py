@@ -2,6 +2,7 @@
 
 Sending is isolated here so the dispatcher and the /api/push/test endpoint share one code
 path, and so tests can mock a single seam (`pywebpush.webpush`)."""
+import hmac
 import json
 import logging
 from datetime import datetime, UTC
@@ -36,6 +37,10 @@ class InvalidEndpoint(ValueError):
     pass
 
 
+class EndpointTaken(ValueError):
+    pass
+
+
 def validate_endpoint(endpoint: str) -> None:
     """Raise InvalidEndpoint unless `endpoint` is https on a known Web Push provider host."""
     u = urlparse(endpoint or "")
@@ -61,6 +66,12 @@ def register(
                                user_agent=user_agent)
         db.add(sub)
     else:
+        # Owner check: another user may take over an endpoint only from the same browser, which
+        # presents the same keys (a shared iPad). Knowing someone's endpoint URL alone is not enough.
+        if sub.user_id != user_id and not (
+            hmac.compare_digest(sub.p256dh, p256dh) and hmac.compare_digest(sub.auth, auth)
+        ):
+            raise EndpointTaken("push endpoint belongs to another account")
         sub.user_id = user_id
         sub.p256dh = p256dh
         sub.auth = auth
@@ -70,8 +81,10 @@ def register(
     return sub
 
 
-def unregister(db: Session, *, endpoint: str) -> bool:
-    sub = db.scalar(select(PushSubscription).where(PushSubscription.endpoint == endpoint))
+def unregister(db: Session, *, user_id: int, endpoint: str) -> bool:
+    """Delete only the caller's own subscription; someone else's endpoint is left alone."""
+    sub = db.scalar(select(PushSubscription).where(
+        PushSubscription.endpoint == endpoint, PushSubscription.user_id == user_id))
     if sub is None:
         return False
     db.delete(sub); db.commit()

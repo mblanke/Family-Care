@@ -65,6 +65,18 @@ def test_unsubscribe(env):
     assert r.json()["sent"] == 0 and not wp.called
 
 
+def test_push_endpoints_check_owner(env):
+    _login(env, "mom")
+    env.post("/api/push/subscribe", json=SUB)
+    env.post("/api/auth/logout"); _login(env, "admin")
+    stolen = {"endpoint": SUB["endpoint"], "keys": {"p256dh": "x", "auth": "y"}}
+    assert env.post("/api/push/subscribe", json=stolen).status_code == 409
+    assert env.post("/api/push/unsubscribe", json={"endpoint": SUB["endpoint"]}).status_code == 204
+    env.post("/api/auth/logout"); _login(env, "mom")
+    with push_on(), patch("pywebpush.webpush") as wp:
+        assert env.post("/api/push/test").json()["sent"] == 1 and wp.called
+
+
 def test_subscribe_rejects_ssrf_endpoint(env):
     _login(env, "mom")
     bad = {"endpoint": "https://localhost:8000/internal", "keys": {"p256dh": "pk", "auth": "ak"}}

@@ -1,3 +1,4 @@
+import pytest
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -34,8 +35,30 @@ def test_register_upserts_by_endpoint(db):
 def test_unregister(db):
     u = _user(db)
     _sub(db, u.id)
-    assert push.unregister(db, endpoint="https://web.push.apple.com/abc") is True
-    assert push.unregister(db, endpoint="https://web.push.apple.com/abc") is False
+    assert push.unregister(db, user_id=u.id, endpoint="https://web.push.apple.com/abc") is True
+    assert push.unregister(db, user_id=u.id, endpoint="https://web.push.apple.com/abc") is False
+
+
+def test_unregister_leaves_other_users_subscription(db):
+    u = _user(db)
+    other = auth.create_user(db, username="o", password="p", display_name="O", role="parent")
+    _sub(db, u.id)
+    assert push.unregister(db, user_id=other.id, endpoint="https://web.push.apple.com/abc") is False
+    assert db.query(PushSubscription).count() == 1
+
+
+def test_register_owner_check(db):
+    u = _user(db)
+    other = auth.create_user(db, username="o", password="p", display_name="O", role="parent")
+    _sub(db, u.id)
+    # Knowing the endpoint without the browser's keys can't take it over.
+    with pytest.raises(push.EndpointTaken):
+        push.register(db, user_id=other.id, endpoint="https://web.push.apple.com/abc",
+                      p256dh="evil", auth="evil", user_agent="x")
+    assert db.query(PushSubscription).one().user_id == u.id
+    # Same browser (same keys), e.g. a shared iPad after a user switch: allowed.
+    _sub(db, other.id)
+    assert db.query(PushSubscription).one().user_id == other.id
 
 
 def test_register_rejects_ssrf_endpoints(db):

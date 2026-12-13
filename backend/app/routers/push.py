@@ -35,11 +35,14 @@ def subscribe(
         )
     except svc.InvalidEndpoint as e:
         raise HTTPException(422, str(e))
+    except svc.EndpointTaken as e:
+        raise HTTPException(409, str(e))
 
 
 @router.post("/unsubscribe", status_code=204)
-def unsubscribe(body: UnsubscribeIn, db: Session = Depends(get_db), _: User = Depends(current_user)):
-    svc.unregister(db, endpoint=body.endpoint)
+def unsubscribe(body: UnsubscribeIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    # Always 204, so the reply doesn't tell whether someone else's endpoint exists.
+    svc.unregister(db, user_id=user.id, endpoint=body.endpoint)
 
 
 @router.post("/test", response_model=PushResultOut)
