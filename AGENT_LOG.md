@@ -446,3 +446,11 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   `systemctl --failed` / journal); dumps on the NAS are unencrypted health data.
 - Incident: a malformed command of mine piped the tar of these files into a remote shell before the real
   install. Checked: home dir, stack and live DB untouched; at most it created the backup folder.
+
+## 2026-12-13 (close-out) — Mac (guapo) — `main` @ this commit
+
+- The earlier "Open: no scheduled or off-box DB backup" item is DONE (nightly backup above).
+- Open items now: Cloudflare login rate rule (owner); push endpoint owner check and deploy-workflow
+  `accept-new` (primitives); uploads parsed before auth; no wound-entry rate limit; backup failure alert +
+  encrypted dumps (Kanzo #160); web click-through and on-device iOS check not done by me.
+- Kanzo in review for the owner: #152, #153, #156. Tree clean; nothing in progress.
