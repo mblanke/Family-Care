@@ -421,5 +421,10 @@ Still open (none started):
 - Cloudflare rate-limit rule on `/api/auth/login` (edge, owner's call).
 - Primitives: push register/unregister has no owner check; deploy workflow ssh `accept-new`.
 - Partial: uploads parsed before auth (20 MB cap); no wound-entry rate limit (20 GB quota).
-- Not done by me: click-through of the web app after the last deploys; installing iOS builds on a device;
-  pruning the `/opt/stacks/family-hub/backup-pre-*.sql` files on Atlas.
+- Not done by me: click-through of the web app after the last deploys; installing iOS builds on a device.
+
+## 2026-12-13 (backup prune) — Mac (guapo)
+
+- With the owner's OK, deleted on Atlas `/opt/stacks/family-hub`: the 7 older `backup-pre-*.sql` dumps
+  (2026-06-26 to 2026-12-12), `.env.bak.20261120-153444` and `docker-compose.yml.bak.1782598086`.
+  Kept: `backup-pre-low-20261213-090143.sql` (taken right before the current deploy). Stack still up.
