@@ -89,3 +89,15 @@ def test_scan_id_cannot_escape_scan_dir(c):
     r = c.post("/api/people/1/medications", json={"name": "x", "dose": "1", "slot": "morning",
                                                   "scan_id": "../../data/x", "keep_photo": False})
     assert r.status_code == 422
+
+
+def test_backoff_table_stays_bounded(c, monkeypatch):
+    from app.routers import auth as auth_router
+    monkeypatch.setattr(auth_router, "_MAX_TRACKED", 3)
+    for i in range(5):
+        c.post("/api/auth/login", json={"username": f"ghost{i}", "password": "x"})
+    assert len(auth_router._FAILS) == 3 and "ghost4" in auth_router._FAILS
+
+
+def test_login_fields_are_capped(c):
+    assert c.post("/api/auth/login", json={"username": "a" * 101, "password": "x"}).status_code == 422

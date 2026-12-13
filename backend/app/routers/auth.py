@@ -16,6 +16,16 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 # shortcut: in-process and reset on restart; fine for one uvicorn worker, move to the DB if that changes.
 _FAILS: dict[str, tuple[int, float]] = {}
 _FREE_TRIES = 5
+_MAX_TRACKED = 5000   # anonymous callers choose the names; keep the table bounded
+
+
+def _record_fail(name: str) -> None:
+    now = time.time()
+    _FAILS[name] = (_FAILS.get(name, (0, 0.0))[0] + 1, now)
+    if len(_FAILS) > _MAX_TRACKED:
+        # Drop the stalest names first; one being attacked right now has a recent failure and stays.
+        for stale in sorted(_FAILS, key=lambda k: _FAILS[k][1])[: len(_FAILS) - _MAX_TRACKED]:
+            del _FAILS[stale]
 
 
 def _wait_left(name: str) -> int:
@@ -34,7 +44,7 @@ def login(body: LoginIn, response: Response, db: Session = Depends(get_db)):
                             headers={"Retry-After": str(wait)})
     user = auth_service.authenticate(db, body.username, body.password)
     if user is None:
-        _FAILS[name] = (_FAILS.get(name, (0, 0.0))[0] + 1, time.time())
+        _record_fail(name)
         raise HTTPException(status_code=401, detail="Invalid username or password")
     _FAILS.pop(name, None)
     response.set_cookie(SESSION_COOKIE, sign_session(user.id, user.session_version),

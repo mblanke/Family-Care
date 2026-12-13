@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "../api/client";
-import { disablePush } from "./push";
+import { disablePush, enablePush, notificationPermission } from "./push";
 
 export interface User { id: number; username: string; display_name: string;
   role: "admin" | "family" | "parent"; font_scale: "compact" | "normal" | "large"; person_id: number | null; }
@@ -34,6 +34,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await api.post("/api/auth/login", { username, password });
     await clearApiCache();
     await refresh();
+    // Sign-out drops this device's push; if notifications were already allowed, resubscribe it
+    // for whoever just signed in (no prompt: permission is already granted).
+    if (notificationPermission() === "granted") { try { await enablePush(); } catch { /* no push */ } }
   }
   async function logout() {
     // A signed-out tablet must not keep showing family health reminders on its lock screen.

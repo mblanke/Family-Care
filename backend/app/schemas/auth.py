@@ -1,9 +1,9 @@
 from datetime import date
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 class LoginIn(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=100)
+    password: str = Field(max_length=200)
 
 class FontScaleIn(BaseModel):
     font_scale: str  # "compact" | "normal" | "large"
