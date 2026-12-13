@@ -428,3 +428,8 @@ Still open (none started):
 - With the owner's OK, deleted on Atlas `/opt/stacks/family-hub`: the 7 older `backup-pre-*.sql` dumps
   (2026-06-26 to 2026-12-12), `.env.bak.20261120-153444` and `docker-compose.yml.bak.1782598086`.
   Kept: `backup-pre-low-20261213-090143.sql` (taken right before the current deploy). Stack still up.
+- Open: the repo documents no scheduled or off-box DB backup (README "Data & backup" is a manual
+  `pg_dump`). After the prune, `backup-pre-low-20261213-090143.sql` is the only dump in the stack folder.
+  Whether Atlas backs up the `pgdata` volume elsewhere was not checked.
+
+Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing in progress.
