@@ -12,6 +12,7 @@ import {
   Pill,
   HandHeart,
   Contact as ContactIcon,
+  House,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
@@ -36,18 +37,10 @@ import { ErrorState } from "@/components/QueryState";
 import { contactSchema, type ContactForm } from "@/lib/schemas";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 
-interface Contact {
-  id: number;
-  name: string;
-  role: string;
-  phone: string;
-  address: string | null;
-  notes: string | null;
-  person_id: number | null;
-  is_emergency: boolean;
-}
+import type { Contact } from "../api/types";
 
 const ROLE: Record<string, { icon: LucideIcon; label: string }> = {
+  family: { icon: House, label: "Family" },
   doctor: { icon: Stethoscope, label: "Doctor" },
   paramedics: { icon: Ambulance, label: "Paramedics" },
   occupational_therapist: { icon: HandHeart, label: "Occupational Therapist" },

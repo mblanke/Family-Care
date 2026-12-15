@@ -43,6 +43,8 @@ export function installDemo() {
   ];
   let contacts = [
     { id: 1, name: "Ambulance / Fire", role: "paramedics", phone: "911", address: null, notes: "Emergency only", person_id: null, is_emergency: true },
+    { id: 90, name: "Alex", role: "family", phone: "555-0101", address: null, notes: null, person_id: null, is_emergency: false },
+    { id: 91, name: "Sam", role: "family", phone: "555-0102", address: null, notes: null, person_id: null, is_emergency: false },
     { id: 2, name: "Dr. Lee", role: "doctor", phone: "555-0100", address: "12 Clinic Rd, Springfield", notes: "Cardiology", person_id: 1, is_emergency: false },
     { id: 3, name: "Sunrise Pharmacy", role: "pharmacist", phone: "555-0199", address: null, notes: null, person_id: null, is_emergency: false },
   ];

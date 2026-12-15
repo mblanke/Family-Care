@@ -92,3 +92,14 @@ export interface SlotStatus { slot: string; due: boolean; taken: boolean; }
 export interface DayAdmin { on: string; slots: SlotStatus[]; }
 export interface FamilyPhoto { id: number; caption: string | null; created_at: string; }
 export interface Weather { temp: number; condition: string; high: number; low: number; }
+
+export interface Contact {
+  id: number;
+  name: string;
+  role: string;
+  phone: string;
+  address: string | null;
+  notes: string | null;
+  person_id: number | null;
+  is_emergency: boolean;
+}

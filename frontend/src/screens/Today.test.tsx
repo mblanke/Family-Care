@@ -29,7 +29,7 @@ const TODAY_EMPTY = {
 const PEOPLE: never[] = [];
 
 beforeEach(() => {
-  vi.spyOn(auth, "useAuth").mockReturnValue({ user: { role: "parent" } } as any);
+  vi.spyOn(auth, "useAuth").mockReturnValue({ user: { role: "family" } } as any);
   (api.get as any) = vi.fn().mockImplementation((url: string) => {
     if (url === "/api/people") return Promise.resolve(PEOPLE);
     if (url === "/api/today") return Promise.resolve(TODAY_WITH_DATA);
@@ -65,8 +65,8 @@ describe("Today nudges", () => {
     expect(screen.getByRole("button", { name: /picked up/i })).toBeTruthy();
   });
 
-  it("hides Picked up button for parent", async () => {
-    vi.spyOn(auth, "useAuth").mockReturnValue({ user: { role: "parent" } } as any);
+  it("hides Picked up button for non-admin family", async () => {
+    vi.spyOn(auth, "useAuth").mockReturnValue({ user: { role: "family" } } as any);
     render(<Today />);
     await waitFor(() => screen.getByText(/Werner/));
     expect(screen.queryByRole("button", { name: /picked up/i })).toBeNull();
@@ -116,6 +116,38 @@ describe("Today nudges", () => {
     expect(await screen.findByText("Today's pillbox")).toBeTruthy();
     expect(screen.getByRole("button", { name: /doing fine today/i })).toBeTruthy();
     expect(screen.queryByText(/Appointments today/)).toBeNull();
+  });
+
+  it("parent mode shows only pills, check-in and call", async () => {
+    vi.spyOn(auth, "useAuth").mockReturnValue({ user: { id: 5, role: "parent", person_id: 2 } } as any);
+    (api.get as any) = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/today") return Promise.resolve({ ...TODAY_WITH_DATA, checked_in_today: false });
+      if (url === "/api/contacts") return Promise.resolve([
+        { id: 1, name: "Ambulance", role: "paramedics", phone: "911", address: null, notes: null, person_id: null, is_emergency: true },
+        { id: 2, name: "Marc", role: "family", phone: "555-0100", address: null, notes: null, person_id: null, is_emergency: false },
+        { id: 3, name: "Dr. Lee", role: "doctor", phone: "555-0200", address: null, notes: null, person_id: null, is_emergency: false },
+      ]);
+      return Promise.resolve([]);
+    });
+    render(<Today />);
+    const marc = await screen.findByRole("link", { name: "Call Marc" });
+    expect(marc.getAttribute("href")).toBe("tel:555-0100");
+    expect(screen.getByRole("link", { name: /Call Ambulance, emergency/ }).getAttribute("href")).toBe("tel:911");
+    expect(screen.queryByRole("link", { name: /Dr\. Lee/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /doing fine today/i })).toBeTruthy();
+    // The family dashboard stays out of parent mode.
+    expect(screen.queryByText(/Hydro/)).toBeNull();
+    expect(screen.queryByText(/Werner/)).toBeNull();
+    expect(screen.queryByText(/new note/i)).toBeNull();
+  });
+
+  it("parent mode explains an empty family list", async () => {
+    vi.spyOn(auth, "useAuth").mockReturnValue({ user: { id: 5, role: "parent", person_id: 2 } } as any);
+    (api.get as any) = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve(url === "/api/today" ? { ...TODAY_EMPTY, checked_in_today: true } : []),
+    );
+    render(<Today />);
+    expect(await screen.findByText(/No family numbers yet/)).toBeTruthy();
   });
 
   it("shows family the check-in status, not the button", async () => {

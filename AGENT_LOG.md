@@ -552,3 +552,18 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
 - Still open: Cloudflare login rate rule (owner); deploy-workflow ssh `accept-new`; uploads parsed before
   auth; no wound-entry rate limit; web click-through and on-device iOS check not done by me.
 - Kanzo in review for the owner: #152, #153, #156, #160. Tree clean; nothing in progress.
+
+## 2026-12-14 (parent mode) — Mac (guapo) — committed on `claude/ui-ux-fixes`, NOT pushed or deployed
+
+- Parent mode Today (review "bigger move" 1), web + iOS: three things only — today's pillbox, "We're doing
+  fine today" check-in, and a Call card (family contacts as big green buttons, emergency contacts below in
+  red). The header keeps greeting, date, the next appointment still ahead today, Read the day, and the
+  notifications button. Family/admin Today is unchanged.
+- Owner decisions 2026-12-14: Call rings "family" contacts + emergency; new contact role `family` (backend
+  CONTACT_ROLES, web + iOS role lists; no migration, role is a plain string). Person picker stays on Meds/BP
+  (parents help each other). Sign-out hidden + Standard/Large text were already done on 2026-12-12.
+- iOS now has the check-in (it had none); `TodayData.checkedInToday` optional for older servers.
+- Checks: DoD passed (frontend 114, backend 294), MCP 22, iOS app + tests compile (build-for-testing, no
+  errors/warnings). Web looked at in demo mode at 768 and 390 px (no overflow). Impeccable detector clean.
+- NOT checked: iOS unit tests not run and the iOS screen not seen (simulator access request unanswered).
+- Next: someone adds the kids' numbers as "Family" contacts; push + deploy backend/web; iOS 1.7 TestFlight.

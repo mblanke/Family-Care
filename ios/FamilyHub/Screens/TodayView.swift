@@ -20,13 +20,14 @@ struct TodayView: View {
     private var attention: [Nudge] { nudges.filter { $0.kind != "in_hospital" } }
 
     var body: some View {
+        // Parent mode: three things only (pills, check-in, call). The rest is the family's dashboard.
+        if session.role == .parent { ParentTodayView() } else { dashboard }
+    }
+
+    private var dashboard: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 ScreenHeading(text: "Today", sub: Format.day(Format.isoDate(Date())))
-
-                if session.role == .parent, let me = people.people.first(where: { $0.id == people.ownPersonId }) {
-                    PillboxCard(person: me, who: "you")
-                }
 
                 Columns {
                     ForEach(stays) { stay in

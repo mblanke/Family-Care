@@ -196,6 +196,8 @@ struct TodayData: Codable {
     var ridesToday: [Occurrence]
     var openTodos: [Todo]
     var upcomingBirthdays: [Upcoming]
+    /// The parents' "we're doing fine" tap today; nil from an older server.
+    var checkedInToday: Bool? = nil
 }
 
 struct WeekDay: Codable, Identifiable {
@@ -501,6 +503,7 @@ struct RemovedOut: Codable { var removed: Int }
 /// Contact roles the server accepts (backend/app/models/contact.py CONTACT_ROLES).
 enum ContactRole {
     static let all: [(value: String, icon: String, label: String)] = [
+        ("family", "house.fill", "Family"),
         ("doctor", "stethoscope", "Doctor"),
         ("nurse", "cross.fill", "Nurse"),
         ("hospital_ward", "building.2.fill", "Hospital ward"),

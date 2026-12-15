@@ -15,8 +15,7 @@ import { PersonBadge } from "../components/PersonBadge";
 import { StatCard } from "@/components/StatCard";
 import { ErrorState } from "@/components/QueryState";
 import { CareFeed } from "@/components/CareFeed";
-import { CheckinCard } from "@/components/CheckinCard";
-import { PillboxToday } from "@/components/PillboxToday";
+import { ParentToday, ParentTodaySkeleton } from "../parent/ParentToday";
 import { WeatherChip } from "@/components/WeatherChip";
 import { PhotoCard } from "@/components/PhotoCard";
 import { TalkToBoard } from "@/components/TalkToBoard";
@@ -44,7 +43,8 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
     { success: "Marked picked up", invalidate: [keys.today] },
   );
 
-  if (isLoading) return <TodaySkeleton />;
+  const isParent = user?.role === "parent";
+  if (isLoading) return isParent ? <ParentTodaySkeleton /> : <TodaySkeleton />;
   if (isError || !data) {
     return (
       <div className="p-6">
@@ -58,14 +58,13 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
     month: "long",
     day: "numeric",
   });
+  // Parent mode: three things only (pills, check-in, call). The rest is the family's dashboard.
+  if (isParent) return <ParentToday data={data} personId={user?.person_id ?? null} nudges={feed?.nudges ?? []} />;
   const next = data.appointments[0];
-  const isParent = user?.role === "parent";
   const go = (tab: string) => () => onNavigate?.(tab);
 
   return (
     <div className="flex flex-col gap-6 p-6">
-      {isParent && user?.person_id != null && <PillboxToday personId={user.person_id} />}
-
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <p className="text-base font-semibold text-muted-foreground">{greetingFor(now.getHours())}</p>
@@ -89,15 +88,11 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
       </header>
 
       {/* The check-in is the parent's own "we're fine" signal; family only read its status. */}
-      {isParent ? (
-        <CheckinCard checkedIn={data.checked_in_today} />
-      ) : (
-        data.checked_in_today != null && (
-          <p className="flex items-center gap-2 text-base font-semibold text-muted-foreground" role="status">
-            {data.checked_in_today && <Check className="h-5 w-5 shrink-0 text-confirm" aria-hidden />}
-            {data.checked_in_today ? "The parents checked in today." : "No check-in from the parents yet today."}
-          </p>
-        )
+      {data.checked_in_today != null && (
+        <p className="flex items-center gap-2 text-base font-semibold text-muted-foreground" role="status">
+          {data.checked_in_today && <Check className="h-5 w-5 shrink-0 text-confirm" aria-hidden />}
+          {data.checked_in_today ? "The parents checked in today." : "No check-in from the parents yet today."}
+        </p>
       )}
 
       <NextUp appt={next} person={next?.person_id != null ? map.get(next.person_id) : undefined} now={now} />
@@ -110,8 +105,8 @@ export function Today({ onOpenNotes, onNavigate }: { onOpenNotes?: () => void; o
 
       <TalkToBoard />
 
-      {/* Glanceable counts for the family; each opens its section. Parents get the pillbox instead. */}
-      {!isParent && (
+      {/* Glanceable counts for the family; each opens its section. */}
+      {(
         <motion.div
           variants={staggerContainer}
           initial="hidden"

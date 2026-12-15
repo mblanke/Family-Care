@@ -48,6 +48,12 @@ def test_parent_can_view_not_edit(env):
     assert env.post("/api/contacts", json={"name": "x", "role": "other", "phone": "1"}).status_code == 403
 
 
+def test_family_role_for_parent_call_buttons(env):
+    _login(env, "admin")
+    r = env.post("/api/contacts", json={"name": "Marc", "role": "family", "phone": "555-0100"})
+    assert r.status_code == 200 and r.json()["role"] == "family"
+
+
 def test_invalid_role_rejected(env):
     _login(env, "admin")
     assert env.post("/api/contacts", json={"name": "x", "role": "wizard", "phone": "1"}).status_code == 422
