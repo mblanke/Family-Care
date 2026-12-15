@@ -577,3 +577,10 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   Call card, backup script kept mode 775, no errors in api logs.
 - Still to do: add the kids' numbers as "Family" contacts; iOS parent mode needs a simulator look and a 1.7
   TestFlight build (iOS tests not run yet).
+
+## 2026-12-14 (iOS 1.7) — Mac (guapo)
+
+- iOS 1.7 (build 202612142257) uploaded to TestFlight: parent mode Today (pills, check-in, call) and the
+  Family contact role. Upload succeeded; Apple processing takes a few minutes.
+- NOT checked: iOS unit tests not run and the screen not seen (simulator access not granted); app + tests
+  compile cleanly. Check parent mode on the iPad once 1.7 installs.
