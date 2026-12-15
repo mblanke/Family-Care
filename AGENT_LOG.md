@@ -567,3 +567,13 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   errors/warnings). Web looked at in demo mode at 768 and 390 px (no overflow). Impeccable detector clean.
 - NOT checked: iOS unit tests not run and the iOS screen not seen (simulator access request unanswered).
 - Next: someone adds the kids' numbers as "Family" contacts; push + deploy backend/web; iOS 1.7 TestFlight.
+
+## 2026-12-14 (deploy: parent mode) — Mac (guapo)
+
+- Pushed 7651fde to main (GitHub + Gitea) and deployed to Atlas. Encrypted pre-deploy dump:
+  `backup-pre-parentmode-20261214-225052.sql.gpg` (decrypts; 24 tables of data).
+- Checks: healthz 200 (local + public), alembic f2a3b4c5d6e7 (head, no migration), api/mcp restarted, db
+  healthy, `family` contact role live, MCP 401 without token, public web bundle contains the parent-mode
+  Call card, backup script kept mode 775, no errors in api logs.
+- Still to do: add the kids' numbers as "Family" contacts; iOS parent mode needs a simulator look and a 1.7
+  TestFlight build (iOS tests not run yet).
