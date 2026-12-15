@@ -541,3 +541,14 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
 - Fixed: chmod +x on Atlas, `git update-index --chmod=+x` (now 100755 in git). Manual run 21:00 ok
   (`familyhub-20261214-210057.dump.gpg`, 24 tables, 6 users). Next timer run 03:46.
 - New version confirmed live: api/mcp running the owner-check code, public healthz 200.
+
+## 2026-12-14 (close-out) — Mac (guapo) — `main` @ this commit
+
+- Live: Atlas runs main (push owner check deployed; no migration, head f2a3b4c5d6e7). iOS: TestFlight 1.6
+  (build 202612130904) is current; no ios/ changes since, and the app doesn't call /api/push, so no new build.
+- Backups: nightly encrypted backup fixed (exec bit), 21:00 manual run ok; first unattended run since the
+  fix is 2026-12-15 03:46, not yet seen.
+- Owner to do: save the backup private key in a password manager.
+- Still open: Cloudflare login rate rule (owner); deploy-workflow ssh `accept-new`; uploads parsed before
+  auth; no wound-entry rate limit; web click-through and on-device iOS check not done by me.
+- Kanzo in review for the owner: #152, #153, #156, #160. Tree clean; nothing in progress.
