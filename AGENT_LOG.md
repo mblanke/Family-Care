@@ -614,3 +614,12 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
 - NOT checked: iOS tests not run, iOS screen not seen (simulator access not granted). Week view "start
   today" and "What I'm driving" from the same review item not done.
 - Deploy note: this one HAS a migration (applies on API start); take the encrypted backup first.
+
+## 2026-12-15 13:40 (deployed one date of a repeating appointment) — Mac (guapo)
+
+- 7809c13 pushed to github + origin main and deployed to Atlas.
+- Pre-deploy backup: backup-pre-appt-skips-20261215-133902.sql.gpg (encrypted, 600, decrypt check 24 tables).
+- Verified: healthz 200 local + public; alembic current d9b12fc03e58 (head); appointment_skips exists (0 rows);
+  api/mcp/db running; MCP POST without token 401; new route without login 401; api logs 0 errors; backup-db.sh 775.
+- Still open: iOS part of this change is NOT on TestFlight (still 1.7) and its tests have not run; web not
+  clicked through on the live site.
