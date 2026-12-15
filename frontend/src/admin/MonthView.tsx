@@ -179,10 +179,10 @@ function ItemDetails({
         )}
         <div className="flex flex-wrap gap-touch">
           <Button variant="outline" onClick={() => onEdit(a)}>
-            <Pencil /> {monthly ? "Edit every repeat" : "Edit"}
+            <Pencil /> Edit
           </Button>
           <Button variant="outline" onClick={() => onCancelAppt(a)}>
-            <CalendarX /> {monthly ? "Cancel every repeat" : "Cancel appointment"}
+            <CalendarX /> Cancel appointment
           </Button>
         </div>
       </div>
@@ -226,10 +226,14 @@ export function MonthView() {
   const [selected, setSelected] = useState<CalItem | null>(null);
   const [editing, setEditing] = useState<Occurrence | null>(null);
   const [cancelling, setCancelling] = useState<Occurrence | null>(null);
+  // `one`: cancel just this date of a monthly series; otherwise the whole appointment.
   const cancelAppt = useApiMutation(
-    (a: Occurrence) => api.post(`/api/appointments/${a.appointment_id}/cancel`),
+    ({ a, one }: { a: Occurrence; one: boolean }) =>
+      api.post(one
+        ? `/api/appointments/${a.appointment_id}/occurrences/${a.start.slice(0, 10)}/cancel`
+        : `/api/appointments/${a.appointment_id}/cancel`),
     {
-      success: "Appointment cancelled",
+      success: ({ one }) => (one ? "This date cancelled" : "Appointment cancelled"),
       invalidate: [["appointments"], keys.week, keys.today],
       onDone: () => { setCancelling(null); setSelected(null); },
     },
@@ -391,15 +395,17 @@ export function MonthView() {
 
       <ConfirmDialog
         open={!!cancelling}
-        title={cancelling?.recurrence === "monthly" ? "Cancel every repeat?" : "Cancel this appointment?"}
+        title="Cancel this appointment?"
         body={
           cancelling?.recurrence === "monthly"
-            ? "This repeats every month — cancelling removes every repeat, not just this one."
+            ? `${cancelling.title} repeats every month. Cancel just this date, or every month?`
             : cancelling?.title
         }
-        confirmLabel={cancelling?.recurrence === "monthly" ? "Cancel every repeat" : "Cancel appointment"}
+        confirmLabel={cancelling?.recurrence === "monthly" ? "Every month" : "Cancel appointment"}
         cancelLabel="Keep it"
-        onConfirm={() => cancelling && cancelAppt.mutate(cancelling)}
+        altLabel={cancelling?.recurrence === "monthly" ? "Just this date" : undefined}
+        onAlt={() => cancelling && cancelAppt.mutate({ a: cancelling, one: true })}
+        onConfirm={() => cancelling && cancelAppt.mutate({ a: cancelling, one: false })}
         onCancel={() => setCancelling(null)}
       />
     </div>

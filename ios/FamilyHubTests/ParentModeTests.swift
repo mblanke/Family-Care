@@ -56,3 +56,17 @@ final class ParentModeTests: XCTestCase {
 private extension JSONDecoder {
     static var snake: JSONDecoder { let d = JSONDecoder(); d.keyDecodingStrategy = .convertFromSnakeCase; return d }
 }
+
+/// One date of a repeating appointment (2026-12-15).
+final class AppointmentOccurrenceTests: XCTestCase {
+    func testOccurrencePathUsesTheOccurrenceDate() {
+        XCTAssertEqual(AppointmentRules.occurrencePath(appointmentId: 7, start: "2027-01-15T14:00:00"),
+                       "/api/appointments/7/occurrences/2027-01-15")
+    }
+
+    func testJustThisDateUsesTheEditedDayNotTheSeriesStart() {
+        let series = Date(timeIntervalSince1970: 0), edited = Date(timeIntervalSince1970: 86_400 * 40)
+        XCTAssertEqual(AppointmentRules.anchorDay(seriesStart: series, keepsRepeating: false, edited: edited), edited)
+        XCTAssertEqual(AppointmentRules.anchorDay(seriesStart: series, keepsRepeating: true, edited: edited), series)
+    }
+}

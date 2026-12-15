@@ -1,8 +1,9 @@
 // AppointmentForm.tsx — create/edit an appointment (admin + family).
 // react-hook-form + zod: errors appear inline on submit, fields never block silently.
+import { useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Car, Check, Repeat, Save } from "lucide-react";
+import { Car, Check, Repeat, Save, CalendarDays } from "lucide-react";
 import { api } from "../api/client";
 import { useApiMutation, keys } from "@/api/hooks";
 import type { Occurrence, PersonApi } from "../api/types";
@@ -84,18 +85,45 @@ const EMPTY: ApptForm = {
   notes: "",
 };
 
+/** Where a save goes. Editing one date of a monthly series ("just this date") moves that date out
+ *  into its own one-off; "every month" edits the series, keeping its first date as the anchor. */
+export function saveRequest(
+  f: ApptForm,
+  o: { apptId?: number; scope: "one" | "all"; seriesStart?: string | null; openedDate?: string },
+): { method: "post" | "put"; url: string; body: ReturnType<typeof buildBody> } {
+  if (o.apptId == null) return { method: "post", url: "/api/appointments", body: buildBody(f) };
+  if (o.scope === "one" && o.openedDate) {
+    return {
+      method: "put",
+      url: `/api/appointments/${o.apptId}/occurrences/${o.openedDate}`,
+      body: buildBody({ ...f, monthly: false }),
+    };
+  }
+  return {
+    method: "put",
+    url: `/api/appointments/${o.apptId}`,
+    body: buildBody(f, { seriesStart: o.seriesStart, openedDate: o.openedDate }),
+  };
+}
+
 export function AppointmentForm({ people, apptId, initial, seriesStart, onSaved, onCancel }: Props) {
   const form = useForm<ApptForm>({
     resolver: zodResolver(apptSchema),
     defaultValues: { ...EMPTY, ...initial },
   });
 
+  // Which button saved: "just this date" or "every month" (only asked when editing a series).
+  const scope = useRef<"one" | "all">("all");
   const save = useApiMutation(
     (f: ApptForm) => {
-      const body = buildBody(f, { seriesStart, openedDate: initial?.date });
-      return apptId ? api.put(`/api/appointments/${apptId}`, body) : api.post("/api/appointments", body);
+      const r = saveRequest(f, { apptId, scope: scope.current, seriesStart, openedDate: initial?.date });
+      return r.method === "post" ? api.post(r.url, r.body) : api.put(r.url, r.body);
     },
-    { success: apptId ? "Appointment updated" : "Appointment saved", invalidate: [keys.week, keys.today, ["appointments"]], onDone: onSaved },
+    {
+      success: () => (!apptId ? "Appointment saved" : scope.current === "one" ? "This date changed" : "Appointment updated"),
+      invalidate: [keys.week, keys.today, ["appointments"]],
+      onDone: onSaved,
+    },
   );
 
   const personMode = form.watch("personMode");
@@ -107,7 +135,7 @@ export function AppointmentForm({ people, apptId, initial, seriesStart, onSaved,
       {editingSeries && (
         <p className="flex items-center gap-2 text-base font-semibold" role="note">
           <Repeat className="h-5 w-5 shrink-0" aria-hidden />
-          This repeats every month — changes apply to every repeat.
+          This repeats every month. Save just this date, or every month.
         </p>
       )}
 
@@ -237,10 +265,21 @@ export function AppointmentForm({ people, apptId, initial, seriesStart, onSaved,
             )}
           />
 
-          <div className="flex gap-touch">
-            <Button type="submit" disabled={save.isPending}>
-              <Save /> {save.isPending ? "Saving…" : apptId ? "Update" : "Save"}
-            </Button>
+          <div className="flex flex-wrap gap-touch">
+            {editingSeries ? (
+              <>
+                <Button type="submit" variant="outline" disabled={save.isPending} onClick={() => { scope.current = "one"; }}>
+                  <CalendarDays /> Just this date
+                </Button>
+                <Button type="submit" disabled={save.isPending} onClick={() => { scope.current = "all"; }}>
+                  <Repeat /> Every month
+                </Button>
+              </>
+            ) : (
+              <Button type="submit" disabled={save.isPending}>
+                <Save /> {save.isPending ? "Saving…" : apptId ? "Update" : "Save"}
+              </Button>
+            )}
             <Button type="button" variant="outline" onClick={onCancel}>
               Cancel
             </Button>

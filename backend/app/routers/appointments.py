@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -44,6 +44,27 @@ def cancel(appt_id: int, db: Session = Depends(get_db), _: User = Depends(_edito
     if not svc.cancel(db, appt_id):
         raise HTTPException(404, "Appointment not found")
     return {"ok": True}
+
+
+@router.post("/{appt_id}/occurrences/{on}/cancel")
+def cancel_occurrence(appt_id: int, on: date, db: Session = Depends(get_db), _: User = Depends(_editor)):
+    """Cancel just this date of a monthly appointment."""
+    try:
+        svc.skip_occurrence(db, appt_id, on)
+    except svc.NotAnOccurrence as e:
+        raise HTTPException(404, str(e))
+    return {"ok": True}
+
+
+@router.put("/{appt_id}/occurrences/{on}", response_model=OccurrenceOut)
+def edit_occurrence(appt_id: int, on: date, body: AppointmentIn,
+                    db: Session = Depends(get_db), user: User = Depends(_editor)):
+    """Change just this date of a monthly appointment; it becomes its own one-off."""
+    try:
+        one = svc.edit_occurrence(db, appt_id, on, created_by=user.id, **body.model_dump())
+    except svc.NotAnOccurrence as e:
+        raise HTTPException(404, str(e))
+    return svc.expand_occurrences(one, one.start, one.start)[0]
 
 
 @router.post("/{appt_id}/ride-claim")

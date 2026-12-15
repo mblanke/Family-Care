@@ -1,5 +1,5 @@
-from datetime import datetime
-from sqlalchemy import ForeignKey
+from datetime import date, datetime
+from sqlalchemy import ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 
@@ -20,3 +20,13 @@ class Appointment(Base):
     driver_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     canceled: Mapped[bool] = mapped_column(default=False, nullable=False)
+
+
+class AppointmentSkip(Base):
+    """One date of a monthly series that doesn't happen ("cancel just this date"), or that was
+    moved out into its own one-off appointment ("change just this date")."""
+    __tablename__ = "appointment_skips"
+    __table_args__ = (UniqueConstraint("appointment_id", "on_date"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    appointment_id: Mapped[int] = mapped_column(ForeignKey("appointments.id"), nullable=False, index=True)
+    on_date: Mapped[date] = mapped_column(nullable=False)

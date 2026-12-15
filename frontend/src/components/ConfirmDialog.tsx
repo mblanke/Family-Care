@@ -18,6 +18,8 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   onConfirm,
   onCancel,
+  altLabel,
+  onAlt,
 }: {
   open: boolean;
   title: string;
@@ -26,6 +28,9 @@ export function ConfirmDialog({
   cancelLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Optional middle choice, e.g. "Just this date" next to "Every month". */
+  altLabel?: string;
+  onAlt?: () => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
@@ -34,10 +39,15 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         {body && <div className="text-big">{body}</div>}
-        <DialogFooter className="gap-touch">
+        <DialogFooter className="gap-touch sm:flex-wrap sm:space-x-0">
           <Button variant="outline" onClick={onCancel}>
             {cancelLabel}
           </Button>
+          {altLabel && onAlt && (
+            <Button variant="outline" onClick={onAlt}>
+              {altLabel}
+            </Button>
+          )}
           <Button variant="destructive" onClick={onConfirm}>
             {confirmLabel}
           </Button>

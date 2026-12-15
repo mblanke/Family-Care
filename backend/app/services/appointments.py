@@ -1,9 +1,9 @@
 import calendar
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, time
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.models.appointment import Appointment
+from app.models.appointment import Appointment, AppointmentSkip
 from app.models.user import User
 
 @dataclass
@@ -58,7 +58,8 @@ def _add_months(d: datetime, months: int) -> datetime:
     # Clamp: a series on the 31st lands on the 30th/28th in shorter months.
     return d.replace(year=year, month=month, day=min(d.day, calendar.monthrange(year, month)[1]))
 
-def expand_occurrences(a: Appointment, window_start: datetime, window_end: datetime) -> list[Occurrence]:
+def expand_occurrences(a: Appointment, window_start: datetime, window_end: datetime,
+                       skip: frozenset[date] = frozenset()) -> list[Occurrence]:
     def occ(start: datetime) -> Occurrence:
         return Occurrence(a.id, a.title, start, a.end, a.location, a.person_id,
                           a.for_both, a.needs_ride, a.notes, a.driver_user_id,
@@ -73,7 +74,8 @@ def expand_occurrences(a: Appointment, window_start: datetime, window_end: datet
     while cur < window_start:
         n += 1; cur = _add_months(a.start, n)
     while cur <= window_end:
-        out.append(occ(cur))
+        if cur.date() not in skip:
+            out.append(occ(cur))
         n += 1; cur = _add_months(a.start, n)
     return out
 
@@ -82,9 +84,12 @@ def list_between(db: Session, start: datetime, end: datetime, *, include_cancele
     if not include_canceled:
         stmt = stmt.where(Appointment.canceled.is_(False))
     rows = db.scalars(stmt).all()
+    skips: dict[int, set[date]] = {}
+    for appt_id, on in db.execute(select(AppointmentSkip.appointment_id, AppointmentSkip.on_date)):
+        skips.setdefault(appt_id, set()).add(on)
     out: list[Occurrence] = []
     for a in rows:
-        out.extend(expand_occurrences(a, start, end))
+        out.extend(expand_occurrences(a, start, end, frozenset(skips.get(a.id, ()))))
     # Resolve claimed drivers to display names ("Ann is driving") in one lookup.
     driver_ids = {o.driver_user_id for o in out if o.driver_user_id is not None}
     if driver_ids:
@@ -106,3 +111,36 @@ def set_driver(db: Session, appt_id: int, *, driver_user_id: int | None) -> Appo
     a.driver_user_id = driver_user_id
     db.commit(); db.refresh(a)
     return a
+
+
+class NotAnOccurrence(LookupError):
+    pass
+
+
+def _series_on(db: Session, appt_id: int, on: date) -> Appointment:
+    """The monthly series that really has an occurrence on `on` (and hasn't skipped it)."""
+    a = db.get(Appointment, appt_id)
+    if a is None or a.canceled or a.recurrence != "monthly":
+        raise NotAnOccurrence("not a repeating appointment")
+    skipped = db.scalar(select(AppointmentSkip.id).where(
+        AppointmentSkip.appointment_id == appt_id, AppointmentSkip.on_date == on))
+    if skipped or not expand_occurrences(a, datetime.combine(on, time.min), datetime.combine(on, time.max)):
+        raise NotAnOccurrence("the series has no repeat on that date")
+    return a
+
+
+def skip_occurrence(db: Session, appt_id: int, on: date) -> None:
+    """Cancel just one date of a monthly series; the other months stay."""
+    _series_on(db, appt_id, on)
+    db.add(AppointmentSkip(appointment_id=appt_id, on_date=on)); db.commit()
+
+
+def edit_occurrence(db: Session, appt_id: int, on: date, *, created_by: int, **fields) -> Appointment:
+    """Change just one date of a monthly series: that date leaves the series and becomes its own
+    one-off appointment with the new details. One commit, so it can't half-happen."""
+    a = _series_on(db, appt_id, on)
+    fields.update(recurrence="none", recur_day=None)
+    one = Appointment(created_by=created_by, driver_user_id=a.driver_user_id, **fields)
+    db.add(AppointmentSkip(appointment_id=appt_id, on_date=on))
+    db.add(one); db.commit(); db.refresh(one)
+    return one

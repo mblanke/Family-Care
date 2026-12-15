@@ -596,3 +596,21 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
 - Still open: Cloudflare login rate rule (owner); deploy-workflow ssh `accept-new`; uploads parsed before
   auth; no wound-entry rate limit.
 - Kanzo in review for the owner: #152, #153, #156, #160. Tree clean; nothing in progress.
+
+## 2026-12-15 (one date of a repeating appointment) — Mac (guapo) — committed, NOT pushed or deployed
+
+- Backup check: the 2026-12-15 03:46 nightly backup ran on its own, ok (first unattended run after the fix).
+- Review "bigger move" 3 (schedule): changing or cancelling a monthly appointment now asks "Just this date"
+  or "Every month" (web month view + iOS schedule). Before, it always changed/cancelled every month.
+- Backend: table `appointment_skips` (migration d9b12fc03e58, after f2a3b4c5d6e7);
+  `POST /api/appointments/{id}/occurrences/{date}/cancel` skips one date; `PUT .../occurrences/{date}`
+  skips it and creates a one-off with the new details (claimed driver carried over), one commit. 404 when
+  the series has no repeat that day. All lists (Today, care brain, calendar, MCP) go through list_between,
+  which applies the skips.
+- Migration tested up/down/up on a throwaway postgres:16 on Atlas (live DB untouched). Caught and fixed a
+  revision-id clash: my first id a7b8c9d0e1f2 already belongs to bill_paid_through.
+- Checks: DoD passed (frontend 117, backend 297), MCP 22, iOS app + tests compile; web flow tried in demo
+  mode (edit form shows both buttons; cancel dialog with 3 choices, now wraps instead of clipping).
+- NOT checked: iOS tests not run, iOS screen not seen (simulator access not granted). Week view "start
+  today" and "What I'm driving" from the same review item not done.
+- Deploy note: this one HAS a migration (applies on API start); take the encrypted backup first.

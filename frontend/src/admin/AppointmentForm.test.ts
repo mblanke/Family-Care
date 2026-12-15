@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildBody, formFromOccurrence } from "./AppointmentForm";
+import { buildBody, formFromOccurrence, saveRequest } from "./AppointmentForm";
 import type { ApptForm } from "@/lib/schemas";
 
 const OCC = {
@@ -33,5 +33,30 @@ describe("editing a recurring appointment", () => {
     expect(body.recurrence).toBe("none");
     expect(body.start).toBe("2027-01-15T14:00:00");
     expect(body.recur_day).toBeNull();
+  });
+});
+
+describe("just this date vs every month", () => {
+  const f = { ...(formFromOccurrence(OCC) as ApptForm), title: "Cardiology (moved)", date: "2027-01-18" };
+  const o = { apptId: 1, seriesStart: OCC.series_start, openedDate: "2027-01-15" };
+
+  it("just this date moves the opened date out as a one-off", () => {
+    const r = saveRequest(f, { ...o, scope: "one" });
+    expect(r.url).toBe("/api/appointments/1/occurrences/2027-01-15");
+    expect(r.method).toBe("put");
+    expect(r.body.recurrence).toBe("none");
+    expect(r.body.start).toBe("2027-01-18T14:00:00");
+  });
+
+  it("every month edits the series and keeps its anchor", () => {
+    const r = saveRequest(f, { ...o, scope: "all" });
+    expect(r.url).toBe("/api/appointments/1");
+    expect(r.body.recurrence).toBe("monthly");
+    expect(r.body.start).toBe("2026-10-18T14:00:00");
+  });
+
+  it("a new appointment is a plain create", () => {
+    const r = saveRequest(f, { scope: "all" });
+    expect(r).toMatchObject({ method: "post", url: "/api/appointments" });
   });
 });

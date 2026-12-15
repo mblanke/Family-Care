@@ -113,6 +113,8 @@ struct AppointmentFormSheet: View {
     @State private var notes = ""
     @State private var errorText: String?
     @State private var confirmCancel = false
+    /// Editing a monthly series: ask "just this date or every month?" before saving.
+    @State private var askSaveScope = false
     @State private var initial = ""
 
     private var isSeries: Bool { editing?.repeatsMonthly == true }
@@ -126,7 +128,7 @@ struct AppointmentFormSheet: View {
             Form {
                 if isSeries {
                     Section {
-                        Label("This repeats every month — changes apply to every repeat.", systemImage: "repeat")
+                        Label("This repeats every month. You'll choose: just this date, or every month.", systemImage: "repeat")
                             .fhFont(.base, weight: .bold)
                     }
                 }
@@ -163,7 +165,7 @@ struct AppointmentFormSheet: View {
                 }
                 if editing != nil {
                     Section {
-                        Button(isSeries ? "Cancel every repeat" : "Cancel this appointment", role: .destructive) {
+                        Button("Cancel this appointment", role: .destructive) {
                             confirmCancel = true
                         }
                     }
@@ -177,23 +179,32 @@ struct AppointmentFormSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(editing == nil ? "Save" : "Update") { Task { await save() } }
+                    Button(editing == nil ? "Save" : "Update") { requestSave() }
                         .disabled(!canSave)
                 }
             }
             .formSheetGuard(hasChanges: snapshot != initial,
                             saveTitle: editing == nil ? "Save appointment" : "Save changes", canSave: canSave) {
-                Task { await save() }
+                requestSave()
             }
             .onAppear { populate(); initial = snapshot }
-            .confirmationDialog(isSeries ? "Cancel every repeat?" : "Cancel this appointment?",
-                                isPresented: $confirmCancel, titleVisibility: .visible) {
-                Button(isSeries ? "Cancel every repeat" : "Cancel appointment", role: .destructive) {
-                    Task { await cancelAppointment() }
+            .confirmationDialog("Save changes for…", isPresented: $askSaveScope, titleVisibility: .visible) {
+                Button("Just this date") { Task { await save(justThisDate: true) } }
+                Button("Every month") { Task { await save(justThisDate: false) } }
+                Button("Keep editing", role: .cancel) {}
+            } message: {
+                Text("This appointment repeats every month.")
+            }
+            .confirmationDialog("Cancel this appointment?", isPresented: $confirmCancel, titleVisibility: .visible) {
+                if isSeries {
+                    Button("Just this date", role: .destructive) { Task { await cancelAppointment(justThisDate: true) } }
+                    Button("Every month", role: .destructive) { Task { await cancelAppointment(justThisDate: false) } }
+                } else {
+                    Button("Cancel appointment", role: .destructive) { Task { await cancelAppointment(justThisDate: false) } }
                 }
                 Button("Keep it", role: .cancel) {}
             } message: {
-                if isSeries { Text("Every month's appointment is removed, not only this one.") }
+                if isSeries { Text("It repeats every month. Cancel just this date, or every month?") }
             }
         }
     }
@@ -237,11 +248,17 @@ struct AppointmentFormSheet: View {
         return String(format: "%04d-%02d-%02dT%02d:%02d:00", d.year!, d.month!, d.day!, t.hour!, t.minute!)
     }
 
-    private func save() async {
+    private func requestSave() {
+        if isSeries { askSaveScope = true } else { Task { await save(justThisDate: false) } }
+    }
+
+    private func save(justThisDate: Bool) async {
         do {
             // A monthly series keeps its first date; only the edited time and fields change.
+            // Just this date: that date leaves the series as a one-off on the edited day.
+            let repeats = repeatMonthly && !justThisDate
             let day = AppointmentRules.anchorDay(seriesStart: editing?.seriesStart.flatMap(parseNaive),
-                                                 keepsRepeating: isSeries && repeatMonthly, edited: date)
+                                                 keepsRepeating: isSeries && repeats, edited: date)
             let startISO = combined(day, startTime)
             let recurDay = Calendar.current.component(.day, from: date)
             let body = AppointmentIn(
@@ -253,10 +270,14 @@ struct AppointmentFormSheet: View {
                 forBoth: forBoth,
                 needsRide: needsRide,
                 notes: notes.isEmpty ? nil : notes,
-                recurrence: repeatMonthly ? "monthly" : "none",
-                recurDay: repeatMonthly ? recurDay : nil
+                recurrence: repeats ? "monthly" : "none",
+                recurDay: repeats ? recurDay : nil
             )
-            if let editing {
+            if let editing, justThisDate {
+                let _: Occurrence = try await APIClient.shared.put(
+                    AppointmentRules.occurrencePath(appointmentId: editing.appointmentId, start: editing.start), body)
+                banners.confirm("This date changed")
+            } else if let editing {
                 let _: OkOut = try await APIClient.shared.put("/api/appointments/\(editing.appointmentId)", body)
                 banners.confirm("Appointment updated")
             } else {
@@ -270,11 +291,14 @@ struct AppointmentFormSheet: View {
         }
     }
 
-    private func cancelAppointment() async {
+    private func cancelAppointment(justThisDate: Bool) async {
         guard let editing else { return }
         do {
-            let _: OkOut = try await APIClient.shared.post("/api/appointments/\(editing.appointmentId)/cancel")
-            banners.confirm(isSeries ? "Every repeat canceled" : "Appointment canceled")
+            let path = justThisDate
+                ? AppointmentRules.occurrencePath(appointmentId: editing.appointmentId, start: editing.start) + "/cancel"
+                : "/api/appointments/\(editing.appointmentId)/cancel"
+            let _: OkOut = try await APIClient.shared.post(path)
+            banners.confirm(justThisDate ? "This date canceled" : isSeries ? "Every month canceled" : "Appointment canceled")
             await onSaved()
             dismiss()
         } catch {
@@ -294,5 +318,10 @@ enum AppointmentRules {
     /// (sending the opened occurrence would restart the series there); otherwise the edited date.
     static func anchorDay(seriesStart: Date?, keepsRepeating: Bool, edited: Date) -> Date {
         keepsRepeating ? (seriesStart ?? edited) : edited
+    }
+
+    /// One date of a monthly series, by the occurrence's own (naive ISO) start date.
+    static func occurrencePath(appointmentId: Int, start: String) -> String {
+        "/api/appointments/\(appointmentId)/occurrences/\(start.prefix(10))"
     }
 }

@@ -74,3 +74,49 @@ def test_rejects_unknown_recurrence(env):
     r = env.post("/api/appointments", json={"title": "X", "start": "2026-07-05T10:00:00",
                  "recurrence": "weekly"})
     assert r.status_code == 422
+
+
+def _bank_series(env):
+    r = env.post("/api/appointments", json={"title": "Bank", "start": "2026-07-05T10:00:00",
+                 "recurrence": "monthly", "recur_day": 5, "needs_ride": True})
+    return r.json()["appointment_id"]
+
+
+def _summer(env):
+    r = env.get("/api/appointments", params={"start": "2026-07-01T00:00:00", "end": "2026-09-30T23:59:00"})
+    return [(o["title"], o["start"][:16], o["recurrence"]) for o in r.json()]
+
+
+def test_cancel_just_one_date_of_a_series(env):
+    _login(env, "fam")
+    sid = _bank_series(env)
+    assert env.post(f"/api/appointments/{sid}/occurrences/2026-08-05/cancel").status_code == 200
+    assert _summer(env) == [("Bank", "2026-07-05T10:00", "monthly"), ("Bank", "2026-09-05T10:00", "monthly")]
+    # Twice, or on a date the series doesn't have: 404, nothing else changes.
+    assert env.post(f"/api/appointments/{sid}/occurrences/2026-08-05/cancel").status_code == 404
+    assert env.post(f"/api/appointments/{sid}/occurrences/2026-08-06/cancel").status_code == 404
+
+
+def test_change_just_one_date_of_a_series(env):
+    _login(env, "fam")
+    sid = _bank_series(env)
+    env.post(f"/api/appointments/{sid}/ride-claim", json={"claim": True})
+    r = env.put(f"/api/appointments/{sid}/occurrences/2026-08-05", json={
+        "title": "Bank (moved)", "start": "2026-08-07T14:00:00", "recurrence": "monthly", "recur_day": 7,
+        "needs_ride": True})
+    assert r.status_code == 200 and r.json()["recurrence"] == "none"
+    assert _summer(env) == [("Bank", "2026-07-05T10:00", "monthly"), ("Bank (moved)", "2026-08-07T14:00", "none"),
+                            ("Bank", "2026-09-05T10:00", "monthly")]
+    # The claimed driver comes along with the moved date.
+    moved = [o for o in env.get("/api/appointments", params={"start": "2026-08-01T00:00:00",
+             "end": "2026-08-31T00:00:00"}).json()][0]
+    assert moved["driver_name"] == "Fam"
+
+
+def test_one_date_endpoints_need_a_repeating_appointment_and_an_editor(env):
+    _login(env, "fam")
+    one = env.post("/api/appointments", json={"title": "Dentist", "start": "2026-07-09T10:00:00"}).json()
+    assert env.post(f"/api/appointments/{one['appointment_id']}/occurrences/2026-07-09/cancel").status_code == 404
+    sid = _bank_series(env)
+    _login(env, "mom")
+    assert env.post(f"/api/appointments/{sid}/occurrences/2026-08-05/cancel").status_code == 403
