@@ -584,3 +584,15 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   Family contact role. Upload succeeded; Apple processing takes a few minutes.
 - NOT checked: iOS unit tests not run and the screen not seen (simulator access not granted); app + tests
   compile cleanly. Check parent mode on the iPad once 1.7 installs.
+
+## 2026-12-14 (close-out) — Mac (guapo) — `main` @ this commit
+
+- Live: Atlas runs main with parent mode (no migration, head f2a3b4c5d6e7). iOS 1.7 build 202612142257 on
+  TestFlight (parent mode); iOS tests not run and screen not seen yet.
+- Owner to do: add the kids' numbers as "Family" contacts; check parent mode on the iPad after 1.7 installs;
+  save the backup private key in a password manager.
+- Next UI/UX "bigger moves" (docs/ui-ux-review-2026-12-12.md): full-screen one-step capture flows,
+  schedule "this one / all future", consistency pass, login without Tailscale jargon.
+- Still open: Cloudflare login rate rule (owner); deploy-workflow ssh `accept-new`; uploads parsed before
+  auth; no wound-entry rate limit.
+- Kanzo in review for the owner: #152, #153, #156, #160. Tree clean; nothing in progress.
