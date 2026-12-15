@@ -532,3 +532,12 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
 - Open items now: Cloudflare login rate rule (owner); deploy-workflow ssh `accept-new`; uploads parsed
   before auth; no wound-entry rate limit; owner to save the backup private key; web click-through and
   on-device iOS check not done by me.
+
+## 2026-12-14 — Mac (guapo)
+
+- The push-owner deploy (2026-12-13 18:09) broke the nightly backup: git stored `backup-db.sh` as 100644
+  (repo has `core.fileMode=false`), `git archive` wrote it non-executable, and the 03:48 run failed with
+  203/EXEC. The ntfy alert fired as designed.
+- Fixed: chmod +x on Atlas, `git update-index --chmod=+x` (now 100755 in git). Manual run 21:00 ok
+  (`familyhub-20261214-210057.dump.gpg`, 24 tables, 6 users). Next timer run 03:46.
+- New version confirmed live: api/mcp running the owner-check code, public healthz 200.
