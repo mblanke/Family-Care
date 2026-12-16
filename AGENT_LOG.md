@@ -630,3 +630,16 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   month" when changing or cancelling a repeating appointment (matches the live server since 2026-12-15).
 - NOT checked: iOS tests not run and screens not seen (simulator access still not granted). Apple processing
   takes a few minutes before testers see it.
+
+## 2026-12-16 (close-out) — Mac (guapo) — `main` @ this commit
+
+- Live: server + web at 7809c13 (one date of a repeating appointment), migration d9b12fc03e58 applied
+  2026-12-15. iOS 1.8 build 202612161708 on TestFlight. Tree clean; github, origin and Atlas all match.
+- Nothing uncommitted, nothing in progress.
+- Next step: on the iPad, open a repeating appointment in 1.8 and try "Just this date" and "Every month"
+  for both change and cancel; do the same once on the live web.
+- Open items: Cloudflare login rate rule (owner); deploy-workflow ssh `accept-new`; uploads parsed before
+  auth; no wound-entry rate limit; owner to save the backup private key; owner to add the kids as Family
+  contacts; iOS tests not run here (simulator access not granted). Review leftovers: full-screen one-step
+  capture flows, week view starting today + "What I'm driving", consistency pass, login without Tailscale jargon.
+- Kanzo family-hub #152, #153, #156, #160 in review (owner's to close).
