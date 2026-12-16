@@ -623,3 +623,10 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   api/mcp/db running; MCP POST without token 401; new route without login 401; api logs 0 errors; backup-db.sh 775.
 - Still open: iOS part of this change is NOT on TestFlight (still 1.7) and its tests have not run; web not
   clicked through on the live site.
+
+## 2026-12-16 17:10 (iOS 1.8 on TestFlight) — Mac (guapo)
+
+- iOS 1.8 (build 202612161708) uploaded to TestFlight from 16b4272 + version bump: "Just this date / Every
+  month" when changing or cancelling a repeating appointment (matches the live server since 2026-12-15).
+- NOT checked: iOS tests not run and screens not seen (simulator access still not granted). Apple processing
+  takes a few minutes before testers see it.
