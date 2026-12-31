@@ -183,6 +183,8 @@ struct Occurrence: Codable, Identifiable, Hashable {
     var recurDay: Int?
     /// The series' first start (naive ISO), so editing a monthly series keeps its anchor.
     var seriesStart: String?
+    /// Who said "I'll drive"; nil while the ride still needs someone.
+    var driverName: String?
 
     var repeatsMonthly: Bool { recurrence == "monthly" }
 

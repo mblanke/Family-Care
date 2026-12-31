@@ -643,3 +643,16 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   contacts; iOS tests not run here (simulator access not granted). Review leftovers: full-screen one-step
   capture flows, week view starting today + "What I'm driving", consistency pass, login without Tailscale jargon.
 - Kanzo family-hub #152, #153, #156, #160 in review (owner's to close).
+
+## 2026-12-31 (iOS rides card) — Mac (guapo) — committed, NOT pushed, not on TestFlight
+
+- Health check: public healthz 200; nightly backups current (last 2026-12-31 03:49, success).
+- Review "Schedule" item finished. Server and web already started the week today and showed ride days, so
+  only iOS changed: heading "The next 7 days"; card "Rides this week" (was "Rides someone is driving", even
+  for unclaimed rides), unclaimed first; "I'll drive" / "Can't anymore" for admin + family; appointment
+  cards show who is driving. No server change; uses the existing ride-claim route.
+- Bug found, NOT fixed: claiming a ride on a monthly appointment claims every month (web too). Kanzo #187.
+- Checks: DoD passed (frontend 117, backend 297); iOS app + tests compile.
+- NOT checked: iOS tests not run, screen not seen. Xcode on this Mac needs setup (CoreSimulator 1174.21.0
+  is older than Xcode's 1215.3.0); steps are in the desktop app's iOS Simulator panel.
+- Next step: fix #187, then bump to 1.9 and upload.

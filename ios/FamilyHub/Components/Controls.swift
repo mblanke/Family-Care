@@ -396,17 +396,20 @@ struct ScreenHeading: View {
 
 /// Brand-metal "Needs a ride" badge.
 struct RideBadge: View {
+    var driver: String?
+    private var text: String { driver.map { "\($0) is driving" } ?? "Needs a ride" }
+
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "car.fill")
-            Text("Needs a ride")
+            Text(text)
         }
         .fhFont(.small, weight: .bold)
         .foregroundStyle(Color.white)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .metal(.brand)
-        .accessibilityLabel("Needs a ride")
+        .accessibilityLabel(text)
     }
 }
 

@@ -345,7 +345,7 @@ struct AppointmentCard: View {
                         PersonBadge(person: person)
                     }
                     if occurrence.needsRide {
-                        RideBadge()
+                        RideBadge(driver: occurrence.driverName)
                     }
                 }
             }

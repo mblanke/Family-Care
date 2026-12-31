@@ -70,3 +70,26 @@ final class AppointmentOccurrenceTests: XCTestCase {
         XCTAssertEqual(AppointmentRules.anchorDay(seriesStart: series, keepsRepeating: true, edited: edited), series)
     }
 }
+
+/// The Schedule rides card (2026-12-31).
+final class RideRulesTests: XCTestCase {
+    private func ride(_ title: String, _ start: String, driver: String? = nil) throws -> Occurrence {
+        let name = driver.map { "\"\($0)\"" } ?? "null"
+        return try JSONDecoder.snake.decode(Occurrence.self, from: Data("""
+        {"appointment_id": 1, "title": "\(title)", "start": "\(start)", "for_both": false, "needs_ride": true,
+         "driver_name": \(name)}
+        """.utf8))
+    }
+
+    func testUnclaimedRidesComeFirst() throws {
+        let list = [try ride("A", "2027-01-04T09:00:00", driver: "Ann"), try ride("B", "2027-01-06T09:00:00"),
+                    try ride("C", "2027-01-05T09:00:00")]
+        XCTAssertEqual(RideRules.sorted(list).map(\.title), ["C", "B", "A"])
+    }
+
+    func testStartedRidesCannotBeClaimed() throws {
+        let now = Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 10))!
+        XCTAssertFalse(RideRules.canClaim(try ride("Gone", "2027-01-04T09:00:00"), now: now))
+        XCTAssertTrue(RideRules.canClaim(try ride("Soon", "2027-01-04T11:00:00"), now: now))
+    }
+}

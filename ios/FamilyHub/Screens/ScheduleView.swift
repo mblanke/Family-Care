@@ -8,30 +8,20 @@ struct ScheduleView: View {
     @State private var showForm = false
     @State private var editing: Occurrence?
     @State private var loadFailed = false
+    @State private var claiming = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ScreenHeading(text: "This week")
+                ScreenHeading(text: "The next 7 days")
 
                 if let week {
                     // Driver roll-up
-                    Card(title: "Rides someone is driving this week", icon: "car.fill") {
+                    Card(title: "Rides this week", icon: "car.fill") {
                         if week.driverRuns.isEmpty {
                             Text("No rides needed this week.").fhFont(.big)
                         } else {
-                            ForEach(week.driverRuns) { run in
-                                HStack(alignment: .center, spacing: 12) {
-                                    Chip(text: Format.time(run.start))
-                                    VStack(alignment: .leading, spacing: 0) {
-                                        Text(run.title).fhFont(.big)
-                                        Text(Format.day(String(run.start.prefix(10)))
-                                             + (run.location.map { " · \($0)" } ?? ""))
-                                            .fhFont(.base)
-                                            .foregroundStyle(FH.inkSoft)
-                                    }
-                                }
-                            }
+                            ForEach(RideRules.sorted(week.driverRuns)) { run in rideRow(run) }
                         }
                     }
                     .overlay(RoundedRectangle(cornerRadius: FH.cardRadius, style: .continuous)
@@ -80,6 +70,46 @@ struct ScheduleView: View {
         .refreshable { await load() }
         .sheet(isPresented: $showForm) {
             AppointmentFormSheet(people: people, editing: editing) { await load() }
+        }
+    }
+
+    @ViewBuilder
+    private func rideRow(_ run: Occurrence) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                Chip(text: Format.time(run.start))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(run.title).fhFont(.big)
+                    Text(Format.day(String(run.start.prefix(10))) + (run.location.map { " · \($0)" } ?? ""))
+                        .fhFont(.base)
+                        .foregroundStyle(FH.inkSoft)
+                    Text(run.driverName.map { "\($0) is driving" } ?? "Still needs a driver")
+                        .fhFont(.base, weight: .bold)
+                }
+            }
+            if session.canEditSchedule && RideRules.canClaim(run, now: Date()) {
+                let claimed = run.driverName != nil
+                BigButton(title: claimed ? "Can't anymore" : "I'll drive", icon: claimed ? nil : "car.fill",
+                          variant: claimed ? .secondary : .primary, fullWidth: false) {
+                    Task { await claimRide(run, claim: !claimed) }
+                }
+                .disabled(claiming)
+                .accessibilityLabel("\(claimed ? "Can't drive anymore" : "I'll drive"), \(run.title)")
+            }
+        }
+    }
+
+    private func claimRide(_ run: Occurrence, claim: Bool) async {
+        struct ClaimIn: Encodable { var claim: Bool }
+        claiming = true
+        defer { claiming = false }
+        do {
+            let _: OkOut = try await APIClient.shared.post("/api/appointments/\(run.appointmentId)/ride-claim",
+                                                           ClaimIn(claim: claim))
+            banners.confirm(claim ? "Thanks — you're driving" : "Ride released")
+            await load()
+        } catch {
+            banners.error(ErrorCopy.message(for: error))
         }
     }
 
@@ -305,6 +335,17 @@ struct AppointmentFormSheet: View {
             errorText = ErrorCopy.message(for: error)
         }
     }
+}
+
+/// Pure rules for the rides card (unit-tested; same as Schedule.tsx).
+enum RideRules {
+    /// Rides that still need a driver first, then the rest; each in time order.
+    static func sorted(_ rides: [Occurrence]) -> [Occurrence] {
+        rides.sorted { ($0.driverName == nil ? 0 : 1, $0.start) < ($1.driverName == nil ? 0 : 1, $1.start) }
+    }
+
+    /// A ride already under way or over can't be claimed or released.
+    static func canClaim(_ ride: Occurrence, now: Date) -> Bool { ride.start >= Format.isoDateTime(now) }
 }
 
 /// Pure rules for the appointment form (unit-tested).
