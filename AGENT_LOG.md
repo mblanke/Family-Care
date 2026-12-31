@@ -683,3 +683,14 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
   date (driver kept), cancel just this date. NOT tried: "Every month" on iOS, web click-through, iPhone size.
 - Checks: backend 301, frontend build + 117, iOS tests pass.
 - Next step: push + deploy (encrypted backup first, migration 0ed915d66d65), then iOS 1.9.
+
+## 2026-12-31 11:16 (deployed Schedule fix + per-date ride claims) — Mac (guapo)
+
+- d7be395 pushed to github + origin main and deployed to Atlas.
+- Pre-deploy backup: backup-pre-appt-drivers-20261231-111529.sql.gpg (encrypted, 600, decrypt check 25 tables).
+- Verified: public healthz 200; alembic 0ed915d66d65 (head); api/mcp/db running; MCP without token 401;
+  api logs 0 errors; backup-db.sh 775; week view run read-only on live data loads a week with an appointment.
+- Live had nothing in the next 7 days at deploy time, so Schedule was not failing at that moment.
+- NOT done: iOS 1.9 not uploaded (1.8 still opens a blank form when tapping an appointment); live web not
+  clicked through while signed in.
+- Next step: bump to 1.9 and run ios/scripts/testflight.sh.
