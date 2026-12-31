@@ -83,7 +83,7 @@ export function Schedule({ canEdit }: { canEdit: boolean }) {
   const people = Array.from(map.values());
   const claim = useApiMutation(
     (v: { a: Occurrence; claim: boolean }) =>
-      api.post(`/api/appointments/${v.a.appointment_id}/ride-claim`, { claim: v.claim }),
+      api.post(`/api/appointments/${v.a.appointment_id}/ride-claim`, { claim: v.claim, on: v.a.start.slice(0, 10) }),
     {
       success: ({ claim: c }) => (c ? "Thanks — you're driving" : "Ride released"),
       invalidate: [keys.week, keys.today, keys.careFeed],

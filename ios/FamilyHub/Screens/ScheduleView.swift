@@ -100,12 +100,12 @@ struct ScheduleView: View {
     }
 
     private func claimRide(_ run: Occurrence, claim: Bool) async {
-        struct ClaimIn: Encodable { var claim: Bool }
+        struct ClaimIn: Encodable { var claim: Bool; var on: String }
         claiming = true
         defer { claiming = false }
         do {
             let _: OkOut = try await APIClient.shared.post("/api/appointments/\(run.appointmentId)/ride-claim",
-                                                           ClaimIn(claim: claim))
+                                                           ClaimIn(claim: claim, on: String(run.start.prefix(10))))
             banners.confirm(claim ? "Thanks — you're driving" : "Ride released")
             await load()
         } catch {

@@ -16,7 +16,7 @@ class Appointment(Base):
     notes: Mapped[str | None] = mapped_column(nullable=True)
     recurrence: Mapped[str] = mapped_column(default="none", nullable=False)  # none | monthly
     recur_day: Mapped[int | None] = mapped_column(nullable=True)
-    # Which family member claimed the ride ("I'll drive"). Null = still needed.
+    # Who claimed a one-off's ride ("I'll drive"). Null = still needed. Monthly: AppointmentDriver.
     driver_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     canceled: Mapped[bool] = mapped_column(default=False, nullable=False)
@@ -30,3 +30,13 @@ class AppointmentSkip(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     appointment_id: Mapped[int] = mapped_column(ForeignKey("appointments.id"), nullable=False, index=True)
     on_date: Mapped[date] = mapped_column(nullable=False)
+
+
+class AppointmentDriver(Base):
+    """Who is driving on one date of a monthly series; claiming January says nothing about February."""
+    __tablename__ = "appointment_drivers"
+    __table_args__ = (UniqueConstraint("appointment_id", "on_date"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    appointment_id: Mapped[int] = mapped_column(ForeignKey("appointments.id"), nullable=False, index=True)
+    on_date: Mapped[date] = mapped_column(nullable=False)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)

@@ -100,7 +100,7 @@ def test_cancel_just_one_date_of_a_series(env):
 def test_change_just_one_date_of_a_series(env):
     _login(env, "fam")
     sid = _bank_series(env)
-    env.post(f"/api/appointments/{sid}/ride-claim", json={"claim": True})
+    env.post(f"/api/appointments/{sid}/ride-claim", json={"claim": True, "on": "2026-08-05"})
     r = env.put(f"/api/appointments/{sid}/occurrences/2026-08-05", json={
         "title": "Bank (moved)", "start": "2026-08-07T14:00:00", "recurrence": "monthly", "recur_day": 7,
         "needs_ride": True})
@@ -120,3 +120,45 @@ def test_one_date_endpoints_need_a_repeating_appointment_and_an_editor(env):
     sid = _bank_series(env)
     _login(env, "mom")
     assert env.post(f"/api/appointments/{sid}/occurrences/2026-08-05/cancel").status_code == 403
+
+
+def _drivers(env):
+    r = env.get("/api/appointments", params={"start": "2026-07-01T00:00:00", "end": "2026-09-30T23:59:00"})
+    return [o["driver_name"] for o in r.json()]
+
+
+def test_claiming_one_month_leaves_the_others_open(env):
+    _login(env, "fam")
+    sid = _bank_series(env)
+    url = f"/api/appointments/{sid}/ride-claim"
+    assert env.post(url, json={"claim": True, "on": "2026-08-05"}).status_code == 200
+    assert _drivers(env) == [None, "Fam", None]
+    _login(env, "admin")
+    env.post(url, json={"claim": True, "on": "2026-09-05"})
+    env.post(url, json={"claim": True, "on": "2026-08-05"})  # taking over a claimed date
+    assert _drivers(env) == [None, "Admin", "Admin"]
+    env.post(url, json={"claim": False, "on": "2026-08-05"})
+    assert _drivers(env) == [None, None, "Admin"]
+
+
+def test_monthly_claim_needs_a_real_date(env):
+    _login(env, "fam")
+    sid = _bank_series(env)
+    url = f"/api/appointments/{sid}/ride-claim"
+    assert env.post(url, json={"claim": True}).status_code == 422
+    assert env.post(url, json={"claim": True, "on": "2026-08-06"}).status_code == 404
+    assert _drivers(env) == [None, None, None]
+
+
+def test_turning_repeat_on_or_off_keeps_only_that_dates_driver(env):
+    _login(env, "fam")
+    one = {"title": "Bank", "start": "2026-07-05T10:00:00", "needs_ride": True}
+    monthly = {**one, "recurrence": "monthly", "recur_day": 5}
+    sid = env.post("/api/appointments", json=one).json()["appointment_id"]
+    env.post(f"/api/appointments/{sid}/ride-claim", json={"claim": True})
+    env.put(f"/api/appointments/{sid}", json=monthly)
+    assert _drivers(env) == ["Fam", None, None]
+    env.put(f"/api/appointments/{sid}", json=one)
+    assert _drivers(env) == ["Fam"]
+    env.put(f"/api/appointments/{sid}", json=monthly)
+    assert _drivers(env) == ["Fam", None, None]

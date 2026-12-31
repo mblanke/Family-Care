@@ -45,7 +45,7 @@ describe("Schedule", () => {
     const btns = await screen.findAllByRole("button", { name: /i.ll drive/i });
     btns[0].click();
     await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith("/api/appointments/1/ride-claim", { claim: true }),
+      expect(api.post).toHaveBeenCalledWith("/api/appointments/1/ride-claim", { claim: true, on: "2099-06-22" }),
     );
   });
 

@@ -1,9 +1,9 @@
 import calendar
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
-from app.models.appointment import Appointment, AppointmentSkip
+from app.models.appointment import Appointment, AppointmentDriver, AppointmentSkip
 from app.models.user import User
 
 @dataclass
@@ -39,8 +39,16 @@ def update(db: Session, appt_id: int, **fields) -> Appointment | None:
     a = db.get(Appointment, appt_id)
     if a is None:
         return None
+    was_monthly, old_day = a.recurrence == "monthly", a.start.date()
     for k, v in fields.items():
         setattr(a, k, v)
+    # Turning repeat on or off keeps the claim for that one date, never for the other months.
+    if a.recurrence == "monthly" and not was_monthly:
+        if a.start.date() == old_day:
+            _set_date_driver(db, a.id, old_day, a.driver_user_id)
+        a.driver_user_id = None
+    elif was_monthly and a.recurrence != "monthly":
+        a.driver_user_id = _date_driver(db, a.id, a.start.date())
     db.commit(); db.refresh(a)
     return a
 
@@ -62,7 +70,8 @@ def expand_occurrences(a: Appointment, window_start: datetime, window_end: datet
                        skip: frozenset[date] = frozenset()) -> list[Occurrence]:
     def occ(start: datetime) -> Occurrence:
         return Occurrence(a.id, a.title, start, a.end, a.location, a.person_id,
-                          a.for_both, a.needs_ride, a.notes, a.driver_user_id,
+                          a.for_both, a.needs_ride, a.notes,
+                          a.driver_user_id if a.recurrence == "none" else None,  # monthly: list_between
                           recurrence=a.recurrence or "none", recur_day=a.recur_day,
                           series_start=a.start)
     if a.recurrence == "none":
@@ -90,6 +99,11 @@ def list_between(db: Session, start: datetime, end: datetime, *, include_cancele
     out: list[Occurrence] = []
     for a in rows:
         out.extend(expand_occurrences(a, start, end, frozenset(skips.get(a.id, ()))))
+    drivers = {(appt_id, on): uid for appt_id, on, uid in db.execute(
+        select(AppointmentDriver.appointment_id, AppointmentDriver.on_date, AppointmentDriver.user_id))}
+    for o in out:
+        if o.recurrence != "none":
+            o.driver_user_id = drivers.get((o.appointment_id, o.start.date()))
     # Resolve claimed drivers to display names ("Ann is driving") in one lookup.
     driver_ids = {o.driver_user_id for o in out if o.driver_user_id is not None}
     if driver_ids:
@@ -103,18 +117,41 @@ def list_between(db: Session, start: datetime, end: datetime, *, include_cancele
     return out
 
 
-def set_driver(db: Session, appt_id: int, *, driver_user_id: int | None) -> Appointment | None:
-    """Claim ("I'll drive") or release a ride. Null clears the claim."""
-    a = db.get(Appointment, appt_id)
-    if a is None:
-        return None
-    a.driver_user_id = driver_user_id
-    db.commit(); db.refresh(a)
-    return a
-
-
 class NotAnOccurrence(LookupError):
     pass
+
+
+class DateRequired(ValueError):
+    pass
+
+
+def _date_driver(db: Session, appt_id: int, on: date) -> int | None:
+    return db.scalar(select(AppointmentDriver.user_id).where(
+        AppointmentDriver.appointment_id == appt_id, AppointmentDriver.on_date == on))
+
+
+def _set_date_driver(db: Session, appt_id: int, on: date, user_id: int | None) -> None:
+    db.execute(delete(AppointmentDriver).where(
+        AppointmentDriver.appointment_id == appt_id, AppointmentDriver.on_date == on))
+    if user_id is not None:
+        db.add(AppointmentDriver(appointment_id=appt_id, on_date=on, user_id=user_id))
+
+
+def set_driver(db: Session, appt_id: int, *, driver_user_id: int | None, on: date | None = None) -> bool:
+    """Claim ("I'll drive") or release a ride; None clears it. A monthly series needs `on`: the
+    claim covers that date only. False when the appointment doesn't exist."""
+    a = db.get(Appointment, appt_id)
+    if a is None:
+        return False
+    if a.recurrence == "monthly":
+        if on is None:
+            raise DateRequired("say which date you're driving")
+        _series_on(db, appt_id, on)
+        _set_date_driver(db, appt_id, on, driver_user_id)
+    else:
+        a.driver_user_id = driver_user_id
+    db.commit()
+    return True
 
 
 def _series_on(db: Session, appt_id: int, on: date) -> Appointment:
@@ -140,7 +177,7 @@ def edit_occurrence(db: Session, appt_id: int, on: date, *, created_by: int, **f
     one-off appointment with the new details. One commit, so it can't half-happen."""
     a = _series_on(db, appt_id, on)
     fields.update(recurrence="none", recur_day=None)
-    one = Appointment(created_by=created_by, driver_user_id=a.driver_user_id, **fields)
+    one = Appointment(created_by=created_by, driver_user_id=_date_driver(db, appt_id, on), **fields)
     db.add(AppointmentSkip(appointment_id=appt_id, on_date=on))
     db.add(one); db.commit(); db.refresh(one)
     return one

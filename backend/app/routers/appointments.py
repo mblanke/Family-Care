@@ -14,6 +14,7 @@ _editor = require_role("admin", "family")
 
 class RideClaimIn(BaseModel):
     claim: bool  # true = "I'll drive" (caller becomes driver), false = release
+    on: date | None = None  # which date; required for a monthly appointment
 
 
 @router.get("", response_model=list[OccurrenceOut])
@@ -71,7 +72,13 @@ def edit_occurrence(appt_id: int, on: date, body: AppointmentIn,
 def ride_claim(appt_id: int, body: RideClaimIn,
                db: Session = Depends(get_db), user: User = Depends(_editor)):
     """Claim or release a ride. The parents then see "Ann is driving"."""
-    a = svc.set_driver(db, appt_id, driver_user_id=user.id if body.claim else None)
-    if a is None:
+    driver = user.id if body.claim else None
+    try:
+        found = svc.set_driver(db, appt_id, driver_user_id=driver, on=body.on)
+    except svc.DateRequired as e:
+        raise HTTPException(422, str(e))
+    except svc.NotAnOccurrence as e:
+        raise HTTPException(404, str(e))
+    if not found:
         raise HTTPException(404, "Appointment not found")
-    return {"ok": True, "driver_user_id": a.driver_user_id}
+    return {"ok": True, "driver_user_id": driver}

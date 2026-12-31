@@ -656,3 +656,16 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
 - NOT checked: iOS tests not run, screen not seen. Xcode on this Mac needs setup (CoreSimulator 1174.21.0
   is older than Xcode's 1215.3.0); steps are in the desktop app's iOS Simulator panel.
 - Next step: fix #187, then bump to 1.9 and upload.
+
+## 2026-12-31 (monthly ride claims are per date) — Mac (guapo) — committed, NOT pushed or deployed
+
+- Kanzo #187 fixed: "I'll drive" on a monthly appointment now covers that date only. New table
+  `appointment_drivers` (migration 0ed915d66d65, after d9b12fc03e58). One-offs still use
+  `appointments.driver_user_id`. `POST /ride-claim` takes `on` (date); monthly without it = 422, not a
+  repeat date = 404. Web and iOS send it. Turning repeat on/off keeps the driver for that one date.
+- Migration clears series-wide claims; live had none (2 appointments, 0 drivers, checked read-only).
+- Checks: all DoD steps green, run in parallel rather than via scripts/dod.sh (build, frontend 117,
+  backend 300), MCP 22, iOS app + tests compile, migration up/down/up on throwaway postgres:16 on Atlas.
+- NOT checked: iOS tests not run (Xcode simulator needs setup); web not clicked through.
+- Next step: push + deploy (encrypted backup first, HAS a migration), THEN upload iOS 1.9: against the old
+  server its claims on a monthly ride would still cover every month.
