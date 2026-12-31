@@ -5,7 +5,7 @@ struct ScheduleView: View {
     @Environment(BannerCenter.self) private var banners
     @State private var week: WeekData?
     @State private var people: [Person] = []
-    @State private var showForm = false
+    @State private var showAdd = false
     @State private var editing: Occurrence?
     @State private var loadFailed = false
     @State private var claiming = false
@@ -29,8 +29,7 @@ struct ScheduleView: View {
 
                     if session.canEditSchedule {
                         BigButton(title: "Add appointment", icon: "plus", fullWidth: false) {
-                            editing = nil
-                            showForm = true
+                            showAdd = true
                         }
                     }
 
@@ -44,7 +43,6 @@ struct ScheduleView: View {
                                     if session.canEditSchedule {
                                         Button {
                                             editing = occurrence
-                                            showForm = true
                                         } label: {
                                             AppointmentCard(occurrence: occurrence, people: people)
                                         }
@@ -68,8 +66,12 @@ struct ScheduleView: View {
         .groundBackground()
         .task { await load() }
         .refreshable { await load() }
-        .sheet(isPresented: $showForm) {
-            AppointmentFormSheet(people: people, editing: editing) { await load() }
+        .sheet(isPresented: $showAdd) {
+            AppointmentFormSheet(people: people, editing: nil) { await load() }
+        }
+        // item, not isPresented: that opened a blank form with the previous `editing`.
+        .sheet(item: $editing) { occurrence in
+            AppointmentFormSheet(people: people, editing: occurrence) { await load() }
         }
     }
 

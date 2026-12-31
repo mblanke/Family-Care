@@ -162,3 +162,17 @@ def test_turning_repeat_on_or_off_keeps_only_that_dates_driver(env):
     assert _drivers(env) == ["Fam"]
     env.put(f"/api/appointments/{sid}", json=monthly)
     assert _drivers(env) == ["Fam", None, None]
+
+
+def test_week_and_today_with_appointments_in_them(env):
+    from datetime import timedelta
+    from app.routers.today import _local_today
+    _login(env, "fam")
+    day = _local_today()
+    for d in (day, day + timedelta(days=2)):
+        env.post("/api/appointments", json={"title": "Physio", "start": f"{d}T10:00:00", "needs_ride": True})
+    week = env.get("/api/week")
+    assert week.status_code == 200
+    assert [len(d["appointments"]) for d in week.json()["days"]] == [1, 0, 1, 0, 0, 0, 0]
+    assert len(week.json()["driver_runs"]) == 2
+    assert env.get("/api/today").json()["appointments"][0]["title"] == "Physio"

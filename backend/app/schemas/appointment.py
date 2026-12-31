@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from app.schemas._limits import Short, Long
 
 
@@ -18,6 +18,7 @@ class AppointmentIn(BaseModel):
 
 
 class OccurrenceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)  # /api/week nests service Occurrences
     appointment_id: int
     title: str
     start: datetime

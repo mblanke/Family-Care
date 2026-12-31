@@ -401,7 +401,7 @@ struct RideBadge: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "car.fill")
+            Image(systemName: "car.fill").accessibilityHidden(true)
             Text(text)
         }
         .fhFont(.small, weight: .bold)
@@ -409,7 +409,6 @@ struct RideBadge: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .metal(.brand)
-        .accessibilityLabel(text)
     }
 }
 

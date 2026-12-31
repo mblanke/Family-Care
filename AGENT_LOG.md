@@ -669,3 +669,17 @@ Session closed 2026-12-13. Tree clean; `main` == `claude/ui-ux-fixes`; nothing i
 - NOT checked: iOS tests not run (Xcode simulator needs setup); web not clicked through.
 - Next step: push + deploy (encrypted backup first, HAS a migration), THEN upload iOS 1.9: against the old
   server its claims on a monthly ride would still cover every month.
+
+## 2026-12-31 (first simulator run: two shipped bugs found and fixed) — Mac (guapo) — committed, NOT pushed or deployed
+
+- Simulator now works here (iPad Pro 13", iOS 27.0). iOS unit tests ran for the first time: all pass.
+- LIVE BUG, fixed: `GET /api/week` returned 500 whenever an appointment fell in the next 7 days, so Schedule
+  failed on web and iOS (since 2026-06-22; confirmed on the live container's code, read-only). `OccurrenceOut`
+  needed `from_attributes`. New test covers week + today with appointments in them.
+- SHIPPED iOS BUG, fixed: tapping an appointment on Schedule opened a blank "New appointment" (stale sheet
+  state, since 2026-07-16), so 1.8's "Just this date" was hard to reach. Now `.sheet(item:)`.
+- VoiceOver no longer reads the ride badge twice.
+- Seen working in the simulator against a throwaway local server: claim one monthly date, change just this
+  date (driver kept), cancel just this date. NOT tried: "Every month" on iOS, web click-through, iPhone size.
+- Checks: backend 301, frontend build + 117, iOS tests pass.
+- Next step: push + deploy (encrypted backup first, migration 0ed915d66d65), then iOS 1.9.
